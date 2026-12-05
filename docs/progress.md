@@ -1,6 +1,12 @@
 # WarmMemo — 專案進度紀錄
 
-> 最後更新：2026-11-17
+> 最後更新：2026-12-05
+
+## 2026-12-05 Backend dependency follow-up
+
+- Updated Functions' transitive `cross-spawn` to 7.1.2 for Windows argument/command injection fixes (server already patched in #37) and `@fastify/busboy` to 3.2.3 for the multipart parser hang fix (#21). No manifest, application behavior or major version changes.
+- Retained the optional `glob`/`minimatch` chain based on the previous applicability review; current alert status cannot be read through GitHub MCP. No alerts dismissed. Static lockfile comparison passed; existing CI must verify clean installs, backend tests, Flutter analysis and coverage.
+
 
 ## 2026-11-17 資安稽核修補
 

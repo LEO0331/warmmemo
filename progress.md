@@ -1,5 +1,11 @@
 # Session Progress Log
 
+## Backend dependency follow-up (2026-12-05)
+
+- Reviewed merged Dependabot PRs #34–#38 and both npm lockfiles. Functions retained cross-spawn 7.0.6; aligned to server's 7.1.2 (GHSA-w3gc-668g-rf8f, GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Also aligned @fastify/busboy 3.2.2 to 3.2.3 for the multipart parser hang fix already applied in #21.
+- Only two lockfile entries changed; copied their verified version, resolved URL and integrity from main's server lockfile, preserving dependency ranges and metadata. The previously deferred optional glob/minimatch chain remains unchanged; no alert was dismissed.
+- GitHub MCP does not expose the authenticated Dependabot alert endpoint or a local npm/Flutter runner. Static lockfile comparison passed; clean npm installs, backend regression tests, Flutter analysis and full tests are pending PR CI. No deployment performed.
+
 ## Security audit fixes (2026-11-17)
 
 - Based `codex/security-audit-fixes` on `origin/main` at `2d6f61b`. Fixed scoped order backfill and malformed-record handling, checkout field integrity, trusted Stripe resend links, public memorial listing, legacy admin revocation, and per-account local drafts. Preserved the four checkout plans, manual reconciliation, and public memorial URLs. The old unscoped draft stays on the device and is no longer loaded.
