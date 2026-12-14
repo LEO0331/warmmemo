@@ -48,3 +48,7 @@ Order, wallet or Firestore rules changes require the shared contract and isolate
 ## Runtime and privacy
 
 For repository mutations, pagination and public publication changes, see [runtime reliability](../runtime-reliability.md). Verify deterministic fault contracts and real emulator rules. Never log content or identifiers in new operational events.
+
+## Release governance
+
+Fast feedback: `bash init.sh --fast`; full local Flutter loop: `bash init.sh`. CI requires `required-quality` on the exact candidate, including the emulator, full coverage/mutation suite, dependency audit and release build. A fast loop is not release evidence. See [CI governance](../ci-governance.md) for approval and smoke checks.

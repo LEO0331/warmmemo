@@ -6,7 +6,7 @@ Use this file as the project entry router. Do not treat it as a full encyclopedi
 
 ## Quick start
 
-- Install deps: `flutter pub get`
+- Install deps: `flutter pub get --enforce-lockfile`
 - Static checks: `flutter analyze`, `dart run tools/check_dart_architecture.dart`, and `dart format` on changed Dart files. See [static architecture policy](docs/static-architecture.md).
 - Full test suite: `flutter test`
 - E2E smoke (when UI flow changed): `patrol test -t patrol_test/app_smoke_test.dart -d chrome`
@@ -25,12 +25,12 @@ Use this file as the project entry router. Do not treat it as a full encyclopedi
 
 ## Definition of Done
 
-A task is done only when its requested behavior and documentation are updated, required verification has passed, and `progress.md` records the evidence or a concrete reason it could not be run.
+A task is verified only when its requested behavior and documentation are updated, the exact candidate commit's required checks have passed, and `progress.md` records evidence. If checks cannot run, label the work unverified and record the blocker; do not merge or deploy.
 
 ## Hard constraints
 
 1. Do not change business workflow semantics unless explicitly requested.
-2. Keep Firestore schema changes additive and backward compatible.
+2. Keep Firestore schema changes additive and backward compatible unless an explicitly reviewed privacy/security migration requires a breaking change.
 3. Treat `firestore.rules` changes as security-sensitive and verify affected reads/writes.
 4. Do not move payment secret handling into the Flutter client.
 5. Preserve public memorial / obituary route behavior.
@@ -116,3 +116,5 @@ This file should remain a router.
 For order, wallet or Firestore rules changes, use the shared contracts and isolated emulator workflow in [business verification](docs/business-verification.md). Never run the emulator tests against a real project or weaken expected decisions to make CI pass.
 
 For runtime and publication changes, follow [runtime reliability](docs/runtime-reliability.md): bounded queries, session invalidation, field-specific consent, synthetic fixtures, and content-free operational logs. Never silently use an unbounded fallback or publish a private draft.
+
+Release/CI changes: read [CI governance](docs/ci-governance.md). Wait for `required-quality` to pass on the latest PR revision; do not bypass or lower gates. Only the owner can approve the exact main release SHA after rules/index readiness review. Never embed server credentials in web builds.

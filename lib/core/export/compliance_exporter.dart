@@ -7,42 +7,52 @@ import 'package:share_plus/share_plus.dart';
 import '../../data/models/admin_models.dart';
 import '../../data/models/draft_models.dart';
 
+typedef ComplianceShare = Future<void> Function(List<XFile> files, String text);
+
 class ComplianceExporter {
   ComplianceExporter._();
 
   static Future<void> exportHistoryWithDrafts(
     List<NotificationEvent> events,
     DraftMetrics metrics,
-    List<UserComplianceSnapshot> bundles,
-  ) async {
+    List<UserComplianceSnapshot> bundles, {
+    ComplianceShare? share,
+  }) async {
     final pdf = await _buildPdf(events, metrics);
     final csv = _buildCsv(events, metrics);
     final bundlePdf = await _buildDraftPdf(bundles);
     final bundleCsv = _buildDraftCsv(bundles);
 
-    await Share.shareXFiles(
+    await (share ?? _shareFiles)(
       [
-        XFile.fromData(csv, mimeType: 'text/csv', name: 'history.csv'),
-        XFile.fromData(pdf, mimeType: 'application/pdf', name: 'history.pdf'),
-        XFile.fromData(bundleCsv, mimeType: 'text/csv', name: 'compliance-drafts.csv'),
-        XFile.fromData(bundlePdf, mimeType: 'application/pdf', name: 'compliance-drafts.pdf'),
+        _NamedExportFile(csv, mimeType: 'text/csv', name: 'history.csv'),
+        _NamedExportFile(pdf, mimeType: 'application/pdf', name: 'history.pdf'),
+        _NamedExportFile(bundleCsv, mimeType: 'text/csv', name: 'compliance-drafts.csv'),
+        _NamedExportFile(bundlePdf, mimeType: 'application/pdf', name: 'compliance-drafts.pdf'),
       ],
-      text: 'WarmMemo 歷史與合規紀錄',
+      'WarmMemo 歷史與合規紀錄',
     );
   }
 
   static Future<void> exportHistory(
-      List<NotificationEvent> events, DraftMetrics metrics) async {
+    List<NotificationEvent> events,
+    DraftMetrics metrics, {
+    ComplianceShare? share,
+  }) async {
     final pdf = await _buildPdf(events, metrics);
     final csv = _buildCsv(events, metrics);
 
-    await Share.shareXFiles(
+    await (share ?? _shareFiles)(
       [
-        XFile.fromData(csv, mimeType: 'text/csv', name: 'warmmemo_history.csv'),
-        XFile.fromData(pdf, mimeType: 'application/pdf', name: 'warmmemo_history.pdf'),
+        _NamedExportFile(csv, mimeType: 'text/csv', name: 'warmmemo_history.csv'),
+        _NamedExportFile(pdf, mimeType: 'application/pdf', name: 'warmmemo_history.pdf'),
       ],
-      text: 'WarmMemo 歷史紀錄',
+      'WarmMemo 歷史紀錄',
     );
+  }
+
+  static Future<void> _shareFiles(List<XFile> files, String text) async {
+    await Share.shareXFiles(files, text: text);
   }
 
   static Future<Uint8List> _buildPdf(List<NotificationEvent> events, DraftMetrics metrics) async {
@@ -184,4 +194,22 @@ class ComplianceExporter {
       return (pw.Font.helvetica(), pw.Font.helveticaBold());
     }
   }
+}
+
+/// cross_file's native fromData constructor ignores its name argument.
+/// Keep the intended filename available to share_plus on both native and web.
+/// Do not set a synthetic path: the native plugin treats nonempty paths as
+/// existing files and would skip materializing the in-memory bytes.
+class _NamedExportFile extends XFile {
+  _NamedExportFile(
+    Uint8List bytes, {
+    required String mimeType,
+    required String name,
+  }) : _exportName = name,
+       super.fromData(bytes, mimeType: mimeType, name: name);
+
+  final String _exportName;
+
+  @override
+  String get name => _exportName;
 }

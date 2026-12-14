@@ -1,0 +1,33 @@
+# CI/CD governance and agent feedback (PR E)
+
+## Current baseline
+PRs A–C were merged after verification. PR D #46 and corrective #47 were merged while checks were pending. #47's emulator passed 12/12 and Flutter analysis passed, but its formatter failed when parsing the broken historical base (#46); main CI 49203607841 also failed at that gate. This PR fixes historical parse-error handling without exempting the repaired file or current source from the formatting policy. New CI must pass before merging. Prior coverage/mutation results are not evidence for the new revision.
+
+## Quality gate
+CI keeps its existing workflow name. Four independent jobs feed the always-run exact check name **required-quality**:
+
+- analyze_and_test: locked backend installs, syntax/type/security tests, fast deterministic tooling/model checks, Flutter analyze, AST policy, formatting non-regression, full tests, 92% line coverage, six targeted mutations; LCOV retained 14 days.
+- firestore_rules: isolated localhost demo-project emulator with Java 21 and locked npm closure.
+- dependency_security: compare all four npm manifests against the base using live npm audit; fail newly introduced package/advisory/path/severity combinations and invalid/unavailable audit reports. Existing findings remain visible, not waived as safe.
+- web_build: compile a release-mode Flutter web bundle without payment links and verify static output, base path and SPA fallback.
+
+Skipped, missing, cancelled or failed lanes cannot produce a successful required-quality check. A historical formatter parse failure is recursively isolated; that file receives no formatting exemption. Candidate syntax failures and other tooling failures remain fatal. Coverage and mutation thresholds are unchanged. CI uses Ubuntu 24.04, pinned action commit SHAs, Flutter 3.47.2, Node 22.23.5 for Functions-compatible checks and 24.22.3 for emulator/audit, npm ci, pub get --enforce-lockfile, and --no-pub for subsequent Flutter commands. The emulator SDK and hosted runner/Java patch versions are not fully hermetic; nested composite actions, registry availability and downloaded emulator/Flutter assets remain external inputs. No claim of bit-for-bit reproducible builds.
+
+Dependabot covers server, functions, static tools, emulator, Dart pub and Actions. Firebase packages are grouped where practical. Weekly strict npm audit fails on any high/critical advisory, even pre-existing ones. PR non-regression uses the live advisory service for both revisions; advisory database drift is possible. Dart ecosystem vulnerability scanning is not a complete independent gate.
+
+## Required owner settings (not changed by this PR)
+GitHub reported main protected=false and no rulesets. MCP has no branch-protection mutation action. After this check appears and passes, open Settings > Rules > Rulesets (or Branches protection) and target main. Require pull requests, require status check **required-quality** from GitHub Actions, require up-to-date branches, block force pushes and deletion, restrict bypass (including admins where feasible). For a solo repository do not require an unavailable independent reviewer. Review workflow changes manually; a PR can modify its own gate. Do not merge while checks are running.
+
+## Exact-SHA approval and release
+The old direct manual deployment trigger is removed. Pages release is default-deny until the owner sets repository Actions variable **WARMEMO_APPROVED_RELEASE_SHA** to the exact 40-character main SHA. This is an intentional change from automatic release on every passing main push.
+
+1. Verify main CI is green, including required-quality; review actual Firestore rules/index compatibility. PR D requires reviewing legacy publication exposure and republishing, verifying the collection-group index and coordinating the rules/client rollout. Never blindly replace the production index inventory. Coordinate the release window; there is no automatic atomic cross-service deployment.
+2. Set WARMEMO_APPROVED_RELEASE_SHA in Settings > Secrets and variables > Actions > Variables. If the approved commit's CI already finished, run CI via workflow_dispatch on main. Never dispatch a release from a feature branch. Approval is commit-specific; a subsequent commit requires fresh approval.
+3. The deployment workflow accepts only a successful CI workflow_run from this repository, main, push or manual CI dispatch, with the matching approved SHA. It queries the triggering run for a successful required-quality job and checks the remote main SHA before building and again before Pages deployment. Stale runs skip/fail rather than deploy old revisions. A race after the last freshness check is still possible.
+4. Release build passes PAYMENT_DEV_JSON through an environment variable, not shell interpolation. Only the three public Stripe-hosted URL values reach the compiler; known obsolete keys are ignored, unknown keys rejected, and all three links or none are accepted. Empty config preserves the existing disabled-checkout mode; verify it is intentional. Never store secret-bearing URLs or private tokens in web config. The temporary config is removed. No actual Stripe transaction.
+5. The validated Pages artifact carries release-manifest.json with the exact SHA and main.dart.js SHA-256. Pages deployment receives only its job-specific write/OIDC permissions. A separate read-only smoke job polls the canonical public site, verifies the manifest against the build's expected digest and checks the published bundle bytes and base path. It is a static smoke, not authenticated E2E, Firebase rules activation, or a signed provenance attestation. Failure does not automatically roll back a published site.
+
+Configure GitHub Pages to use Actions and optionally a github-pages environment reviewer if supported by your plan. For rollback, prefer reverting through a new PR, verifying CI and approving the resulting main SHA; never redeploy an arbitrary stale artifact. The current production revision/settings are not changed by this PR.
+
+## Agent loops
+Use bash init.sh --fast for local analysis/AST and pure deterministic tooling tests; bash init.sh for full local Flutter tests. Use the isolated emulator and mutation commands in business-verification.md. Actual full CI and exact commit evidence remain required. Use synthetic fixtures; do not print private content, tokens, payment config, or live user identifiers. Record results/blockers in progress.md. The PR template prompts human review for rollout/compatibility decisions that tests cannot settle. No production canary, full deterministic replay, external observability, or model-based AI eval service is introduced.

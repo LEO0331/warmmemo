@@ -262,3 +262,13 @@ PR B merged at d048eaab; CI 49197096366 passed. Added shared independent busines
 ## 2026-12-14 — PR D runtime reliability
 
 PR C merged at 02efd713; CI 49200560381 passed. PR D adds serialized order mutations, session invalidation, bounded admin cursors, explicit consent and atomic publication, CSV safety, fault tests and local counters. CI pending; index and privacy rule rollout require owner review. No production changes.
+
+## 2026-12-14 — PR E CI governance
+
+PR D #46 and corrective #47 merged before completion; #47 emulator passed 12/12, Flutter analysis passed, but formatter failed on invalid historical base. Main CI 49203607841 also failed formatting. PR E repairs historical formatter handling, preserves all existing gates, adds required-quality aggregation, release compilation, dependency non-regression and scheduled audit, and exact-SHA-approved Pages deployment with provenance smoke. Main is unprotected and no ruleset exists. New CI pending; owner must configure required check and coordinate rules/index rollout before approving a release. No production setting changed.
+
+## PR E — coverage regression correction
+
+CI 49208624253 passed Flutter tests, emulator, dependency audit and release compilation but failed the unchanged 92% line threshold: 3550/3957 (89.7144%). LCOV artifact 16715796586 identified 98 uncovered compliance-export lines. Added offline export artifact/content tests using a share-boundary callback, cache/proposal and superseded-read regressions, and corrected localized publication disclosure to match explicit consent. No coverage exclusion, threshold reduction, or production deployment. New CI required to confirm the improvement.
+
+CI 49211472713: the two compliance artifact tests failed at filename assertions (native XFile.fromData returns an empty name). Verified cross_file 0.3.5+2 ignores the name parameter on IO and share_plus 8.0.3 uses XFile.name when materializing in-memory data; web preserves the name parameter. All six export files now use a private XFile subclass that explicitly preserves the intended filename without assigning a synthetic path. The original filename, MIME, content, offline, and failure-propagation assertions remain unchanged. The other three quality lanes passed. Full coverage and mutations remain pending on the corrected revision; no gate weakened.

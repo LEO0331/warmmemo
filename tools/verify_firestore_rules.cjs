@@ -362,13 +362,14 @@ test('bounded collection-group cursor preserves duplicate IDs and deleted cursor
     throw new Error('Chronological first page failed', { cause: error });
   });
   assert.equal(first.size, 2);
+  assert.deepEqual(first.docs.map(item => item.ref.path), [paths[1], paths[0]]);
   const last = first.docs.at(-1);
   const path = last.ref.path;
   await assertSucceeds(deleteDoc(last.ref));
   const second = await getDocs(query(base, ...order, startAfter(date, path), limit(2))).catch(error => {
     throw new Error('Chronological cursor page failed', { cause: error });
   });
-  assert.ok(second.docs.some(item => paths.includes(item.ref.path)));
+  assert.equal(second.docs[0]?.ref.path, paths[2]);
   assert.ok(second.docs.every(item => !first.docs.some(prior => prior.ref.path === item.ref.path)));
   const legacyPaths = [];
   let legacyCursor;

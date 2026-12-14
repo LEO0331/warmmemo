@@ -70,7 +70,7 @@ The standard GitHub Pages deployment uses Stripe Payment Links directly. The leg
 Prerequisites: a Flutter SDK compatible with Dart `^3.11.0`, plus a Firebase project configured for the app.
 
 ```bash
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter run -d chrome --dart-define-from-file=env/payment.dev.json
 ```
 
@@ -106,6 +106,8 @@ flutter test --coverage
 Coverage is written to `coverage/lcov.info`.
 
 ## Build for GitHub Pages
+
+CI now requires a successful `required-quality` check, an owner-approved exact main commit (`WARMEMO_APPROVED_RELEASE_SHA`), and a verified build before automatic Pages publication. To release manually, approve the main SHA and dispatch **CI**, not the deployment workflow. Coordinate Firestore rules and indexes first. See [CI governance](docs/ci-governance.md).
 
 ```bash
 flutter build web --release --base-href "/warmmemo/" --dart-define-from-file=env/payment.dev.json

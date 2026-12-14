@@ -424,39 +424,96 @@ void main() {
     );
 
     test(
-      'PurchaseService adminOrdersPage startAfter returns next page',
+      'PurchaseService adminOrdersPage forwards full cursor and returns next page',
       () async {
         final db = FakeFirebaseFirestore();
-        final purchaseService = PurchaseService(firestore: db);
-        await purchaseService.createOrder(
+        final cursors = <List<Object?>>[];
+        final purchaseService = PurchaseService(
+          firestore: db,
+          adminOrderCursorApplier: (query, values) {
+            cursors.add(List<Object?>.of(values));
+            // fake_cloud_firestore 2.5.2 cannot evaluate startAfter with
+            // FieldPath.documentId. Supply the deterministic second-page
+            // fixture here; the mandatory emulator checks the real query.
+            return query.where('planName', isEqualTo: 'C1');
+          },
+        );
+        final older = await purchaseService.createOrder(
           uid: 'u-cursor',
           purchase: Purchase(
             planName: 'C1',
             priceLabel: 'NT\$ 120,000',
             priceAmount: 120000,
             status: 'pending',
-            createdAt: DateTime(2026, 3, 1),
+            createdAt: DateTime.utc(2026, 3, 1),
           ),
         );
-        await purchaseService.createOrder(
+        final newer = await purchaseService.createOrder(
           uid: 'u-cursor',
           purchase: Purchase(
             planName: 'C2',
             priceLabel: 'NT\$ 120,000',
             priceAmount: 120000,
             status: 'pending',
-            createdAt: DateTime(2026, 3, 2),
+            createdAt: DateTime.utc(2026, 3, 2),
           ),
         );
         final first = await purchaseService.adminOrdersPage(limit: 1);
-        expect(first.items.single.planName, 'C2');
+        expect(first.items.single.docPath, newer.docPath);
+        expect(first.cursor, isNotNull);
+        expect(cursors, isEmpty);
         final second = await purchaseService.adminOrdersPage(
           limit: 1,
           startAfterDocPath: first.cursor,
         );
-        expect(second.items.single.planName, 'C1');
+        expect(cursors.single, [
+          newer.createdAt.toIso8601String(),
+          newer.docPath,
+        ]);
+        expect(second.items.single.docPath, older.docPath);
+        expect(second.cursor, isNull);
       },
     );
+
+    test('PurchaseService validates cursor mode, path, date and limit', () async {
+      final db = FakeFirebaseFirestore();
+      final cursors = <List<Object?>>[];
+      final service = PurchaseService(
+        firestore: db,
+        adminOrderCursorApplier: (query, values) {
+          cursors.add(List<Object?>.of(values));
+          return query;
+        },
+      );
+      const path = 'users/fixture/orders/same';
+      final timestampPage = await service.adminOrdersPage(
+        startAfterDocPath: 'v2|[false,[123,456789000],"$path"]',
+      );
+      expect(timestampPage.items, isEmpty);
+      expect(timestampPage.cursor, isNull);
+      expect(cursors.single, [Timestamp(123, 456789000), path]);
+      final legacy = await service.adminOrdersPage(
+        legacyScan: true,
+        startAfterDocPath: 'v2|[true,null,"$path"]',
+      );
+      expect(legacy.items, isEmpty);
+      expect(cursors.last, [path]);
+      for (final invalid in [
+        path,
+        'v2|[true,null,"$path"]',
+        'v2|[false,null,"users/fixture"]',
+        'v2|[false,{}, "$path"]',
+        'v2|[false,null,123]',
+      ]) {
+        await expectLater(
+          service.adminOrdersPage(startAfterDocPath: invalid),
+          throwsArgumentError,
+        );
+      }
+      await expectLater(service.adminOrdersPage(limit: 0), throwsArgumentError);
+      await expectLater(service.adminOrdersPage(limit: 101), throwsArgumentError);
+      expect(cursors, hasLength(2));
+    });
 
     test('PurchaseService fetchUserOrders supports limit argument', () async {
       final db = FakeFirebaseFirestore();
