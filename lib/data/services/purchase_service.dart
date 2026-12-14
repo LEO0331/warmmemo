@@ -35,13 +35,27 @@ class BatchUpdateReport {
   int get skippedCount => skipped.length;
 }
 
+/// Query-boundary adapter for pagination. Production uses the SDK value
+/// cursor; tests can verify the exact cursor without relying on fake SDK
+/// support for collection-group document-key cursors.
+typedef AdminOrderCursorApplier =
+    Query<Map<String, dynamic>> Function(
+      Query<Map<String, dynamic>> query,
+      List<Object?> values,
+    );
+
 class PurchaseService {
-  PurchaseService({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+  PurchaseService({
+    FirebaseFirestore? firestore,
+    AdminOrderCursorApplier? adminOrderCursorApplier,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _adminOrderCursorApplier =
+           adminOrderCursorApplier ?? ((query, values) => query.startAfter(values));
 
   static final PurchaseService instance = PurchaseService();
 
   final FirebaseFirestore _firestore;
+  final AdminOrderCursorApplier _adminOrderCursorApplier;
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _firestore.collection('users');
@@ -216,7 +230,7 @@ class PurchaseService {
     query = query.orderBy(FieldPath.documentId, descending: !legacyScan);
     if (startAfterDocPath != null) {
       final cursor = _decodeAdminOrdersCursor(startAfterDocPath, legacyScan);
-      query = query.startAfter([
+      query = _adminOrderCursorApplier(query, [
         if (!legacyScan) cursor.createdAt,
         cursor.path,
       ]);
