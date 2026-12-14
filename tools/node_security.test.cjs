@@ -12,8 +12,6 @@ for (const backend of ['server', 'functions']) {
   const backendRequire = createRequire(path.resolve(__dirname, '..', backend, 'package.json'));
   const qs = backendRequire('qs');
   const proxyaddr = backendRequire('proxy-addr');
-  const gaxiosRequire = createRequire(backendRequire.resolve('gaxios'));
-  const uuid = gaxiosRequire('uuid');
 
   const parsers = [backendRequire('body-parser')];
   if (backend === 'functions') {
@@ -96,11 +94,21 @@ for (const backend of ['server', 'functions']) {
     }
   });
 
-  test(`${backend}: Gaxios resolves a compatible UUID with buffer bounds checks`, () => {
-    assert.ok(uuid.validate(uuid.v4()));
-    assert.throws(() => uuid.v3('x', uuid.v3.DNS, new Uint8Array(8), 4), RangeError);
-    assert.throws(() => uuid.v5('x', uuid.v5.DNS, new Uint8Array(8), 4), RangeError);
-    assert.throws(() => uuid.v6({}, new Uint8Array(8), 4), RangeError);
+  test(`${backend}: Gaxios loads and any UUID dependencies enforce buffer bounds`, () => {
+    const lock = backendRequire('./package-lock.json');
+    const copies = Object.keys(lock.packages).filter((key) => key.endsWith('/node_modules/gaxios') || key === 'node_modules/gaxios');
+    assert.ok(copies.length > 0, 'Expected Gaxios in the dependency tree');
+    for (const key of copies) {
+      const manifestPath = path.resolve(__dirname, '..', backend, key, 'package.json');
+      const manifest = require(manifestPath);
+      assert.equal(manifest.name, 'gaxios');
+      if (!manifest.dependencies?.uuid) continue;
+      const uuid = createRequire(manifestPath)('uuid');
+      assert.ok(uuid.validate(uuid.v4()));
+      assert.throws(() => uuid.v3('x', uuid.v3.DNS, new Uint8Array(8), 4), RangeError);
+      assert.throws(() => uuid.v5('x', uuid.v5.DNS, new Uint8Array(8), 4), RangeError);
+      assert.throws(() => uuid.v6({}, new Uint8Array(8), 4), RangeError);
+    }
     assert.equal(typeof backendRequire('gaxios').request, 'function');
     assert.equal(typeof backendRequire('firebase-admin/auth').getAuth, 'function');
   });
@@ -172,7 +180,21 @@ test('standalone server preserves health, preflight and Firebase authentication'
   assert.equal(health.status, 200);
   assert.equal((await health.json()).ok, true);
   const route = `${url}/api/payments/line/request`;
-  assert.equal((await fetch(route, { method: 'OPTIONS' })).status, 204);
+  for (const preflightPath of ['/', '/api/payments/line/request', '/unregistered/path']) {
+    const preflight = await fetch(`${url}${preflightPath}`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://example.test',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://example.test');
+    assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+    assert.match(preflight.headers.get('access-control-allow-methods') ?? '', /\bPOST\b/);
+    assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /\bauthorization\b/i);
+  }
   for (const [token, status, error] of [
     [null, 401, 'Missing authorization token.'],
     ['test-invalid', 401, 'Invalid authorization token.'],
