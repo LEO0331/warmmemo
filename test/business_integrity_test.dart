@@ -28,6 +28,19 @@ void main() {
     expect(OrderWorkflow.canChangePaymentStatus(from: 'paid', to: 'failed'), isFalse);
   });
 
+  test('completion requires paid and a delivered milestone within the canonical schedule', () {
+    final order = Purchase(
+      planName: 'fixture', priceLabel: 'fixture', priceAmount: 1,
+      status: 'received', paymentStatus: 'paid',
+    );
+    final done = DeliveryMilestone(code: 'delivered', label: 'Delivered', status: 'done');
+    expect(OrderWorkflow.canMarkComplete(order), isFalse);
+    expect(OrderWorkflow.canMarkComplete(order.copyWith(deliverySchedule: [done])), isTrue);
+    expect(OrderWorkflow.canMarkComplete(order.copyWith(
+      deliverySchedule: [...defaultDeliveryMilestones(), done],
+    )), isFalse);
+  });
+
   test('checkout recovers a single document and rejects changed plan or unsafe ID', () async {
     final db = FakeFirebaseFirestore();
     final service = PurchaseService(firestore: db);
@@ -67,7 +80,7 @@ void main() {
     await expectLater(service.updateOrderCheckout(uid: 'other', purchase: invalid), throwsStateError);
     await db.doc(order.docPath!).delete();
     await expectLater(service.updateOrderCheckout(uid: 'u', purchase: invalid), throwsStateError);
-    await expectLater(service.updateOrder(uid: 'u', purchase: order), throwsStateError);
+    await expectLater(service.updateOrder(uid: 'u', previous: order, purchase: order), throwsStateError);
     expect((await db.doc(order.docPath!).get()).exists, isFalse);
   });
 

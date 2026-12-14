@@ -456,7 +456,7 @@ class PurchaseService {
   Future<Purchase> updateOrder({
     required String uid,
     required Purchase purchase,
-    Purchase? previous,
+    required Purchase previous,
     String? mutationId,
   }) async {
     if (purchase.id == null) return purchase;
@@ -474,11 +474,11 @@ class PurchaseService {
         userId: uid,
         docPath: targetRef.path,
       );
-      if (previous != null && (previous.id != purchase.id ||
-          previous.userId != purchase.userId || previous.docPath != purchase.docPath)) {
+      if (previous.id != purchase.id ||
+          previous.userId != purchase.userId || previous.docPath != purchase.docPath) {
         throw StateError('order-edit-conflict');
       }
-      final before = (previous ?? current).toMap();
+      final before = previous.toMap();
       final desired = purchase.toMap();
       final currentMap = current.toMap();
       const editable = [

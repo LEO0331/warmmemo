@@ -229,9 +229,10 @@ service cloud.firestore {
     }
 
     function ownerTokenConsumeUpdate(userId) {
-      let id = request.resource.data.get('tokenOperationId', '');
+      let id = request.resource.data.get('tokenOperationId', 'invalid');
       let path = tokenLogPath(userId, id);
       return isOwner(userId)
+        && request.resource.data.keys().hasAll(['tokenOperationId'])
         && validTokenOperationId(id)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'tokenBalance', 'tokenUpdatedAt', 'tokenOperationId'
