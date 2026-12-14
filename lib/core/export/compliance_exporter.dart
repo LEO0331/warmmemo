@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/models/admin_models.dart';
@@ -96,12 +95,20 @@ class ComplianceExporter {
     buffer.writeln('userId,channel,status,tone,draftType,occurredAt');
     for (final event in events) {
       buffer.writeln(
-          '${_escape(event.userId)},${_escape(event.channel)},${_escape(event.status)},${_escape(event.tone ?? '')},${_escape(event.draftType ?? '')},${event.occurredAt.toIso8601String()}');
+          '${csvCell(event.userId)},${csvCell(event.channel)},${csvCell(event.status)},${csvCell(event.tone ?? '')},${csvCell(event.draftType ?? '')},${event.occurredAt.toIso8601String()}');
     }
     return Uint8List.fromList(utf8.encode(buffer.toString()));
   }
 
-  static String _escape(String value) => value.replaceAll(',', '，');
+  /// RFC-style quoting plus spreadsheet formula neutralization. Preserve
+  /// commas, quotes and line breaks rather than destructively replacing them.
+  static String csvCell(String value) {
+    final trimmed = value.trimLeft();
+    final dangerous = RegExp(r'^[=+\-@＝＋－＠]').hasMatch(trimmed) ||
+        RegExp(r'^[\x00-\x1f\x7f]').hasMatch(value);
+    final safe = dangerous ? "'$value" : value;
+    return '"${safe.replaceAll('"', '""')}"';
+  }
 
   static Future<Uint8List> _buildDraftPdf(List<UserComplianceSnapshot> bundles) async {
     final doc = pw.Document();
@@ -154,9 +161,9 @@ class ComplianceExporter {
     buffer.writeln('userId,memorialName,obituaryName,readCount,clickCount,lastReminderAt');
     for (final bundle in bundles) {
       buffer.writeln(
-        '${_escape(bundle.userId)},'
-        '${_escape(bundle.memorialDraft?.name ?? '')},'
-        '${_escape(bundle.obituaryDraft?.deceasedName ?? '')},'
+        '${csvCell(bundle.userId)},'
+        '${csvCell(bundle.memorialDraft?.name ?? '')},'
+        '${csvCell(bundle.obituaryDraft?.deceasedName ?? '')},'
         '${bundle.stats.readCount},'
         '${bundle.stats.clickCount},'
         '${bundle.lastReminderAt?.toIso8601String() ?? ''}',
@@ -166,14 +173,6 @@ class ComplianceExporter {
   }
 
   static Future<(pw.Font, pw.Font)> _resolvePdfFonts() async {
-    // Prefer on-demand smaller CJK font for export-only usage.
-    try {
-      final base = await PdfGoogleFonts.notoSerifHKRegular();
-      final bold = await PdfGoogleFonts.notoSerifHKBold();
-      return (base, bold);
-    } catch (_) {
-      // Continue to local fallback.
-    }
     try {
       final fontData = await rootBundle.load(
         'assets/fonts/NotoSansTC-Regular.ttf',

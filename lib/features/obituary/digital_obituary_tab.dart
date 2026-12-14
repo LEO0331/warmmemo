@@ -434,7 +434,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
                             FilledButton.icon(
                               onPressed: _shareObituaryLink,
                               icon: const Icon(Icons.ios_share_outlined),
-                              label: const Text('分享訃聞連結'),
+                              label: const Text('分享含訃聞內容的連結'),
                             ),
                             OutlinedButton.icon(
                               onPressed: _copyObituaryLink,
@@ -695,7 +695,21 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
     return origin;
   }
 
+  Future<bool> _confirmObituaryDisclosure() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('確認分享訃聞'),
+          content: const Text('連結本身包含訃聞資料，並非加密或具存取控制。任何取得連結的人都能閱讀及轉傳，已分享的連結無法撤回。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('確認分享')),
+          ],
+        ),
+      ) ?? false;
+
   Future<void> _shareObituaryLink() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     try {
       await Share.share(_obituaryShareUrl, subject: 'WarmMemo 訃聞通知');
     } catch (error) {
@@ -704,6 +718,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   }
 
   Future<void> _copyObituaryLink() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     await Clipboard.setData(ClipboardData(text: _obituaryShareUrl));
     _showMessage('連結已複製。');
   }
@@ -721,6 +736,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   }
 
   Future<void> _shareToFacebook() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     final url = Uri.encodeComponent(_obituaryShareUrl);
     final uri = Uri.parse('https://www.facebook.com/sharer/sharer.php?u=$url');
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -731,6 +747,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   }
 
   Future<void> _shareToLine() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     final url = Uri.encodeComponent(_obituaryShareUrl);
     final uri = Uri.parse(
       'https://social-plugins.line.me/lineit/share?url=$url',
@@ -743,6 +760,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   }
 
   Future<void> _shareByEmail() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     final subject = Uri.encodeComponent('WarmMemo 訃聞通知');
     final body = Uri.encodeComponent('訃聞連結：$_obituaryShareUrl');
     final uri = Uri.parse('mailto:?subject=$subject&body=$body');

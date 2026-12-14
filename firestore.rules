@@ -450,19 +450,49 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    function publicText(data, key, max) {
+      return data.get(key, '') is string && data.get(key, '').size() <= max;
+    }
+
+    function publicMemorialValid(data, slug) {
+      return data.keys().hasOnly([
+          'publicationVersion', 'slug', 'ownerUid', 'updatedAt',
+          'name', 'nickname', 'motto', 'bio', 'highlights',
+          'meaningLifeStory', 'meaningPurpose', 'meaningMatteredTo',
+          'meaningMemoriesToKeep'
+        ])
+        && data.publicationVersion == 2
+        && data.slug == slug && slug.matches('^[a-z0-9-]{1,48}$')
+        && data.ownerUid is string && data.ownerUid.size() > 0
+        && data.updatedAt is timestamp
+        && data.keys().hasAny([
+          'name', 'nickname', 'motto', 'bio', 'highlights',
+          'meaningLifeStory', 'meaningPurpose', 'meaningMatteredTo',
+          'meaningMemoriesToKeep'
+        ])
+        && publicText(data, 'name', 40)
+        && publicText(data, 'nickname', 40)
+        && publicText(data, 'motto', 80)
+        && publicText(data, 'bio', 1500)
+        && publicText(data, 'highlights', 1200)
+        && publicText(data, 'meaningLifeStory', 1200)
+        && publicText(data, 'meaningPurpose', 1200)
+        && publicText(data, 'meaningMatteredTo', 1200)
+        && publicText(data, 'meaningMemoriesToKeep', 1200);
+    }
+
     match /public_memorials/{slug} {
-      allow get: if true;
+      allow get: if resource == null
+        || publicMemorialValid(resource.data, slug)
+        || (isSignedIn() && (request.auth.uid == resource.data.ownerUid || isAdmin()));
       allow list: if isAdmin();
       allow create: if isSignedIn()
-        && (request.auth.uid == request.resource.data.ownerUid || isAdmin());
+        && request.auth.uid == request.resource.data.ownerUid
+        && publicMemorialValid(request.resource.data, slug);
       allow update: if isSignedIn()
-        && (
-          isAdmin()
-          || (
-            request.auth.uid == resource.data.ownerUid
-            && request.auth.uid == request.resource.data.ownerUid
-          )
-        );
+        && (isAdmin() || request.auth.uid == resource.data.ownerUid)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && publicMemorialValid(request.resource.data, slug);
       allow delete: if isSignedIn()
         && (isAdmin() || request.auth.uid == resource.data.ownerUid);
     }

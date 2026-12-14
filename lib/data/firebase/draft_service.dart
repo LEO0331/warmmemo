@@ -38,16 +38,30 @@ class FirebaseDraftService {
     return MemorialDraft.fromMap(snapshot.data()!);
   }
 
-  Future<void> saveMemorial(String uid, MemorialDraft draft) {
-    return _memorialDoc(uid)
-        .set(draft.toMap(), SetOptions(merge: true))
-        .then((_) => _touchUserDoc(uid));
+  Future<void> saveMemorial(String uid, MemorialDraft draft) async {
+    final ref = _memorialDoc(uid);
+    await _firestore.runTransaction((tx) async {
+      final existing = (await tx.get(ref)).data();
+      final payload = draft.toMap();
+      // Publication metadata is owned by publish/unpublish, not draft saves.
+      if (existing?['isPublished'] == true) {
+        payload['slug'] = existing!['slug'];
+      }
+      payload['isPublished'] = existing?['isPublished'] == true;
+      payload['qrEnabled'] = existing?['isPublished'] == true;
+      payload['publicUpdatedAt'] = existing?['publicUpdatedAt'];
+      tx.set(ref, payload, SetOptions(merge: true));
+    });
+    await _touchUserDoc(uid);
   }
 
   Future<PublicMemorialProfile?> loadPublicMemorialBySlug(String slug) async {
-    final snapshot = await _publicMemorialDoc(slug).get();
-    if (!snapshot.exists) return null;
-    return PublicMemorialProfile.fromMap(snapshot.data()!);
+    final snapshot = await _publicMemorialDoc(slug).get(
+      const GetOptions(source: Source.server),
+    );
+    final data = snapshot.data();
+    if (data == null || data['publicationVersion'] != 2) return null;
+    return PublicMemorialProfile.fromMap(data);
   }
 
   Future<bool> isMemorialSlugAvailable(
@@ -55,57 +69,106 @@ class FirebaseDraftService {
     String? excludingUid,
   }) async {
     final normalized = slug.trim().toLowerCase();
-    if (normalized.isEmpty) return false;
-    final snapshot = await _publicMemorialDoc(normalized).get();
-    if (!snapshot.exists) return true;
-    if (excludingUid == null) return false;
-    return snapshot.data()?['ownerUid'] == excludingUid;
+    if (!RegExp(r'^[a-z0-9-]{1,48}$').hasMatch(normalized)) return false;
+    try {
+      final snapshot = await _publicMemorialDoc(normalized).get();
+      if (!snapshot.exists) return true;
+      return excludingUid != null && snapshot.data()?['ownerUid'] == excludingUid;
+    } on FirebaseException catch (error) {
+      if (error.code == 'permission-denied') return false;
+      rethrow;
+    }
   }
 
+  static const publicFieldLabels = <String, String>{
+    'name': '姓名',
+    'nickname': '暱稱',
+    'motto': '座右銘',
+    'bio': '生平摘要',
+    'highlights': '人生亮點',
+    'meaningLifeStory': '人生故事',
+    'meaningPurpose': '人生意義',
+    'meaningMatteredTo': '重要的人事物',
+    'meaningMemoriesToKeep': '想留下的回憶',
+  };
+
+  /// The caller must explicitly choose which non-private fields to publish.
+  /// Will notes and obituary drafts are never copied into a memorial.
   Future<PublicMemorialProfile> publishMemorial(
     String uid,
-    MemorialDraft draft,
-  ) async {
+    MemorialDraft draft, {
+    required Set<String> consentedFields,
+  }) async {
     final slug = draft.slug?.trim().toLowerCase();
-    if (slug == null || slug.isEmpty) {
-      throw ArgumentError('Memorial slug is required for publishMemorial.');
+    if (slug == null || !RegExp(r'^[a-z0-9-]{1,48}$').hasMatch(slug)) {
+      throw ArgumentError('Invalid memorial slug.');
     }
-
-    final obituary = await loadObituary(uid);
-    final profile = PublicMemorialProfile(
-      slug: slug,
-      ownerUid: uid,
-      name: draft.name,
-      nickname: draft.nickname,
-      motto: draft.motto,
-      bio: draft.bio,
-      highlights: draft.highlights,
-      willNote: draft.willNote,
-      meaningLifeStory: draft.meaningLifeStory,
-      meaningPurpose: draft.meaningPurpose,
-      meaningMatteredTo: draft.meaningMatteredTo,
-      meaningMemoriesToKeep: draft.meaningMemoriesToKeep,
-      obituaryRelationship: obituary?.relationship,
-      obituaryLocation: obituary?.location,
-      obituaryServiceDate: obituary?.serviceDate,
-      obituaryCustomNote: obituary?.customNote,
-      updatedAt: draft.publicUpdatedAt ?? DateTime.now(),
-    );
-
-    await _publicMemorialDoc(
-      slug,
-    ).set(profile.toMap(), SetOptions(merge: true));
-    return profile;
+    if (consentedFields.isEmpty ||
+        !publicFieldLabels.keys.toSet().containsAll(consentedFields)) {
+      throw ArgumentError('Invalid publication consent.');
+    }
+    final privateData = draft.toMap();
+    final updated = Timestamp.fromDate(draft.publicUpdatedAt ?? DateTime.now());
+    final publicData = <String, dynamic>{
+      'publicationVersion': 2,
+      'slug': slug,
+      'ownerUid': uid,
+      'updatedAt': updated,
+      for (final field in consentedFields)
+        if (privateData[field] is String &&
+            (privateData[field] as String).trim().isNotEmpty)
+          field: privateData[field],
+    };
+    if (publicData.length == 4) throw ArgumentError('No public content selected.');
+    final ref = _publicMemorialDoc(slug);
+    final privateRef = _memorialDoc(uid);
+    await _firestore.runTransaction((tx) async {
+      final oldDraft = (await tx.get(privateRef)).data();
+      final existing = (await tx.get(ref)).data();
+      if (existing != null && existing['ownerUid'] != uid) {
+        throw StateError('memorial-slug-conflict');
+      }
+      final oldSlug = oldDraft?['isPublished'] == true
+          ? oldDraft?['slug'] as String?
+          : null;
+      DocumentReference<Map<String, dynamic>>? oldRef;
+      if (oldSlug != null && oldSlug.isNotEmpty && oldSlug != slug) {
+        final candidate = _publicMemorialDoc(oldSlug);
+        final oldPublic = (await tx.get(candidate)).data();
+        if (oldPublic?['ownerUid'] == uid) oldRef = candidate;
+      }
+      // Replace, never merge: removing consent removes the old public field.
+      tx.set(ref, publicData);
+      tx.set(privateRef, {
+        ...privateData,
+        'slug': slug,
+        'isPublished': true,
+        'qrEnabled': true,
+        'publicUpdatedAt': updated,
+      }, SetOptions(merge: true));
+      if (oldRef != null) tx.delete(oldRef);
+    });
+    return PublicMemorialProfile.fromMap(publicData);
   }
 
   Future<void> unpublishMemorial(String uid, String slug) async {
     final normalized = slug.trim().toLowerCase();
     if (normalized.isEmpty) return;
-    final snapshot = await _publicMemorialDoc(normalized).get();
-    if (!snapshot.exists) return;
-    final ownerUid = snapshot.data()?['ownerUid'] as String?;
-    if (ownerUid != null && ownerUid != uid) return;
-    await _publicMemorialDoc(normalized).delete();
+    final ref = _publicMemorialDoc(normalized);
+    final privateRef = _memorialDoc(uid);
+    await _firestore.runTransaction((tx) async {
+      final existing = (await tx.get(ref)).data();
+      final draft = (await tx.get(privateRef)).data();
+      if (existing != null && existing['ownerUid'] != uid) return;
+      if (existing != null) tx.delete(ref);
+      if (draft != null && draft['slug'] == normalized) {
+        tx.update(privateRef, {
+          'isPublished': false,
+          'qrEnabled': false,
+          'publicUpdatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
   }
 
   Future<ObituaryDraft?> loadObituary(String uid) async {

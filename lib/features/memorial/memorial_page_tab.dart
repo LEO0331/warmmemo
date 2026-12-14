@@ -716,22 +716,12 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
             contentPadding: EdgeInsets.zero,
             value: _isPublished,
             title: const Text('發布公開紀念頁'),
-            subtitle: const Text('發布後，訪客可透過掃描 QR 碼開啟唯讀紀念頁。'),
+            subtitle: const Text('逐欄確認後發布。舊版公開頁須重新確認內容才能供訪客瀏覽。'),
             onChanged: _publishToggleBusy
                 ? null
-                : (value) async {
-                    setState(() {
-                      _publishToggleBusy = true;
-                      _isPublished = value;
-                    });
-                    if (value) {
-                      await _publishPublicPage();
-                    } else {
-                      await _unpublishPublicPage();
-                    }
-                    if (!mounted) return;
-                    setState(() => _publishToggleBusy = false);
-                  },
+                : (value) => value
+                    ? _publishPublicPage()
+                    : _unpublishPublicPage(),
           ),
           const SizedBox(height: 8),
           Text(
@@ -1127,44 +1117,78 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
   }
 
   Future<void> _publishPublicPage() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_publishToggleBusy || !(_formKey.currentState?.validate() ?? false)) return;
     final uid = AuthService.instance.currentUser?.uid;
     if (uid == null) return;
-    _normalizeMemorialInputs();
-    _ensureSlugIfNeeded();
-    final available = await _checkSlugAvailability();
-    if (!available) return;
-
-    final slug = _sanitizeSlug(_slugController.text);
-    final draft = MemorialDraft(
-      name: _nameValue,
-      nickname: _nicknameValue,
-      motto: _mottoValue,
-      bio: _bioValue,
-      highlights: _highlightsValue,
-      willNote: _willNoteValue,
-      meaningLifeStory: _meaningLifeStoryValue,
-      meaningPurpose: _meaningPurposeValue,
-      meaningMatteredTo: _meaningMatteredToValue,
-      meaningMemoriesToKeep: _meaningMemoriesToKeepValue,
-      slug: slug,
-      isPublished: true,
-      qrEnabled: true,
-      publicUpdatedAt: DateTime.now(),
-    );
-
+    setState(() => _publishToggleBusy = true);
     try {
-      if (_publishedSlug != null &&
-          _publishedSlug != slug &&
-          _publishedSlug!.trim().isNotEmpty) {
-        await FirebaseDraftService.instance.unpublishMemorial(
-          uid,
-          _publishedSlug!,
-        );
-      }
-
-      await FirebaseDraftService.instance.saveMemorial(uid, draft);
-      await FirebaseDraftService.instance.publishMemorial(uid, draft);
+      _normalizeMemorialInputs();
+      _ensureSlugIfNeeded();
+      final slug = _sanitizeSlug(_slugController.text);
+      final draft = MemorialDraft(
+        name: _nameValue,
+        nickname: _nicknameValue,
+        motto: _mottoValue,
+        bio: _bioValue,
+        highlights: _highlightsValue,
+        willNote: _willNoteValue,
+        meaningLifeStory: _meaningLifeStoryValue,
+        meaningPurpose: _meaningPurposeValue,
+        meaningMatteredTo: _meaningMatteredToValue,
+        meaningMemoriesToKeep: _meaningMemoriesToKeepValue,
+        slug: slug,
+        isPublished: true,
+        qrEnabled: true,
+        publicUpdatedAt: DateTime.now(),
+      );
+      final data = draft.toMap();
+      final selected = <String>{};
+      final consent = await showDialog<Set<String>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('確認公開內容'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('任何取得網址的人都能瀏覽及轉傳勾選的內容。未勾選的欄位不會發布；遺願及訃聞草稿一律不公開。'),
+                  for (final entry in FirebaseDraftService.publicFieldLabels.entries)
+                    if (data[entry.key] is String &&
+                        (data[entry.key] as String).trim().isNotEmpty)
+                      CheckboxListTile(
+                        title: Text(entry.value),
+                        subtitle: Text(data[entry.key] as String),
+                        value: selected.contains(entry.key),
+                        onChanged: (checked) => update(() {
+                          if (checked == true) {
+                            selected.add(entry.key);
+                          } else {
+                            selected.remove(entry.key);
+                          }
+                        }),
+                      ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: selected.isEmpty ? null :
+                    () => Navigator.pop(dialogContext, Set<String>.of(selected)),
+                child: const Text('確認發布'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || consent == null || AuthService.instance.currentUser?.uid != uid) return;
+      await FirebaseDraftService.instance.publishMemorial(
+        uid, draft, consentedFields: consent,
+      );
       if (!mounted) return;
       setState(() {
         _isPublished = true;
@@ -1174,20 +1198,22 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
       _showMessage('公開紀念頁已發布。');
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isPublished = false);
       _showMessage(_friendlyErrorMessage(error, fallback: '發布失敗，請稍後再試。'));
+    } finally {
+      if (mounted) setState(() => _publishToggleBusy = false);
     }
   }
 
   Future<void> _unpublishPublicPage() async {
+    if (_publishToggleBusy) return;
     final uid = AuthService.instance.currentUser?.uid;
     if (uid == null) return;
     final slug = (_publishedSlug ?? _slugController.text).trim();
+    setState(() => _publishToggleBusy = true);
     try {
       if (slug.isNotEmpty) {
         await FirebaseDraftService.instance.unpublishMemorial(uid, slug);
       }
-      await _saveDraft(isPublished: false, publicUpdatedAt: DateTime.now());
       if (!mounted) return;
       setState(() {
         _isPublished = false;
@@ -1197,8 +1223,9 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
       _showMessage('公開紀念頁已取消發布。');
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isPublished = true);
       _showMessage(_friendlyErrorMessage(error, fallback: '取消發布失敗，請稍後再試。'));
+    } finally {
+      if (mounted) setState(() => _publishToggleBusy = false);
     }
   }
 
