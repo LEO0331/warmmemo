@@ -5,7 +5,7 @@ import '../../data/firebase/auth_service.dart';
 import '../../data/models/material_catalog.dart';
 import '../../data/models/purchase.dart';
 import '../../data/models/vendor.dart';
-import '../../data/services/purchase_service.dart';
+import '../../domain/order_workflow.dart';
 import '../../data/services/vendor_service.dart';
 
 class OrderDetailPage extends StatefulWidget {

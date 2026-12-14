@@ -144,9 +144,12 @@ test('Firebase v7 entrypoint loads and preserves invoice authentication and vali
 test('standalone server preserves health, preflight and Firebase authentication', async (t) => {
   const backendRequire = createRequire(path.resolve(__dirname, '../server/package.json'));
   const savedInsecure = process.env.ALLOW_INSECURE_LOCAL;
+  const savedExperimental = process.env.WARMEMO_ENABLE_EXPERIMENTAL_LINEPAY;
   delete process.env.ALLOW_INSECURE_LOCAL;
+  delete process.env.WARMEMO_ENABLE_EXPERIMENTAL_LINEPAY;
   t.after(() => {
     if (savedInsecure !== undefined) process.env.ALLOW_INSECURE_LOCAL = savedInsecure;
+    if (savedExperimental !== undefined) process.env.WARMEMO_ENABLE_EXPERIMENTAL_LINEPAY = savedExperimental;
   });
   // Capture the existing entrypoint's listener on an ephemeral port.
   const originalListen = http.Server.prototype.listen;
@@ -183,5 +186,12 @@ test('standalone server preserves health, preflight and Firebase authentication'
     assert.equal(response.status, status);
     assert.equal((await response.json()).error, error);
   }
-  assert.equal(verify.mock.callCount(), 2);
+  const disabled = await fetch(route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-valid' },
+    body: JSON.stringify({ amount: 120000, orderId: 'fixture', description: 'Fixture' }),
+  });
+  assert.equal(disabled.status, 503);
+  assert.equal((await disabled.json()).error, 'Experimental LINE Pay checkout is disabled.');
+  assert.equal(verify.mock.callCount(), 3);
 });

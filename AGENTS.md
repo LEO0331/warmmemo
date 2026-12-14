@@ -7,7 +7,7 @@ Use this file as the project entry router. Do not treat it as a full encyclopedi
 ## Quick start
 
 - Install deps: `flutter pub get`
-- Static check: `flutter analyze`
+- Static checks: `flutter analyze`, `dart run tools/check_dart_architecture.dart`, and `dart format` on changed Dart files. See [static architecture policy](docs/static-architecture.md).
 - Full test suite: `flutter test`
 - E2E smoke (when UI flow changed): `patrol test -t patrol_test/app_smoke_test.dart -d chrome`
 
@@ -39,6 +39,7 @@ A task is done only when its requested behavior and documentation are updated, r
 8. Run targeted tests for touched areas; run `flutter test` for broad or release-facing changes.
 9. Update docs when behavior, architecture, or operating procedure changes.
 10. If a historical rule can be enforced by code or test, prefer that over adding more prose here.
+11. Production checkout uses the hosted PaymentService only; do not import legacy adapters or access Firestore directly from feature widgets. Use AST import codemods for mechanical path changes.
 
 ## Read in this order
 

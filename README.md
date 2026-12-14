@@ -126,3 +126,7 @@ Firestore rules protect role assignment, token balances, payment status, and ord
 
 - Memorial and obituary PDFs use bundled Traditional Chinese fonts. The browser must be able to read the relevant app assets on first use. [Offline PDF export guide](docs/offline-chinese-pdf-font.md)
 - After a GitHub Pages deployment, browsers with an older cached service worker may briefly request outdated assets; use a hard refresh if needed.
+
+## Engineering checks
+
+See [static architecture and quality checks](docs/static-architecture.md) for the Dart AST import policy, formatting non-regression gate, strict domain analysis, isolated payment adapters and backend input contracts.
