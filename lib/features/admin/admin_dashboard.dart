@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/data/debouncer.dart';
@@ -14,6 +13,7 @@ import '../../data/repositories/order_repository.dart';
 import '../../data/repositories/vendor_repository.dart';
 import '../../data/services/payment_service.dart';
 import '../../data/services/purchase_service.dart';
+import '../../domain/order_workflow.dart';
 import '../../data/services/user_role_service.dart';
 import 'controllers/admin_vendor_controller.dart';
 import 'models/weekly_funnel.dart';
@@ -192,11 +192,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     final messenger = ScaffoldMessenger.of(context);
                     final colorScheme = Theme.of(context).colorScheme;
                     try {
-                      await FirebaseFirestore.instance
-                          .collectionGroup('orders')
-                          .orderBy(FieldPath.documentId)
-                          .limit(1)
-                          .get();
+                      await PurchaseService.instance.verifyAdminOrderQuery();
                       if (!mounted) return;
                       setState(() {
                         _lastErrorCode = null;

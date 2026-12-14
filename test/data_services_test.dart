@@ -13,6 +13,7 @@ import 'package:warmmemo/data/models/purchase.dart';
 import 'package:warmmemo/data/models/admin_models.dart';
 import 'package:warmmemo/data/services/notification_service.dart';
 import 'package:warmmemo/data/services/payment_service.dart';
+import 'package:warmmemo/data/legacy/legacy_payment_service.dart';
 import 'package:warmmemo/data/services/purchase_service.dart';
 import 'package:warmmemo/data/services/reminder_service.dart';
 import 'package:warmmemo/data/services/token_wallet_service.dart';
@@ -22,7 +23,7 @@ import 'package:warmmemo/data/services/user_role_service.dart';
 void main() {
   group('PaymentService', () {
     test('maps missing key names by amount', () {
-      final service = PaymentService();
+      final service = LegacyPaymentService();
       expect(
         service.missingHostedLinkKeyForAmount(120000),
         'STRIPE_PAYMENT_LINK_120000',
@@ -42,7 +43,7 @@ void main() {
     });
 
     test('returns null hosted url when no dart-define provided', () {
-      final service = PaymentService();
+      final service = LegacyPaymentService();
       expect(service.hostedCheckoutUrlForAmount(120000), isNull);
       expect(service.hostedCheckoutUrlForAmount(150000), isNull);
       expect(service.hostedCheckoutUrlForAmount(220000), isNull);
@@ -51,7 +52,7 @@ void main() {
     test(
       'createInvoice throws when id token is missing in backend mode',
       () async {
-        final service = PaymentService(idTokenProvider: () async => null);
+        final service = LegacyPaymentService(idTokenProvider: () async => null);
         expect(
           () => service.createInvoice(
             email: 'a@test.com',
@@ -66,7 +67,7 @@ void main() {
     );
 
     test('createInvoice maps backend error payload', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           expect(request.headers['authorization'], 'Bearer token');
@@ -95,7 +96,7 @@ void main() {
     });
 
     test('createInvoice validates backend success payload', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           return http.Response('{"invoiceId":"a"}', 200);
@@ -114,7 +115,7 @@ void main() {
     });
 
     test('createInvoice returns parsed payment result', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           return http.Response(
@@ -136,7 +137,7 @@ void main() {
     });
 
     test('createInvoice rejects an unknown backend provider', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           return http.Response(
@@ -164,7 +165,7 @@ void main() {
     });
 
     test('createInvoice rejects invalid checkout url from backend', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           return http.Response(
@@ -194,7 +195,7 @@ void main() {
     test(
       'createInvoice maps xhr transport issues to friendly message',
       () async {
-        final service = PaymentService(
+        final service = LegacyPaymentService(
           idTokenProvider: () async => 'token',
           client: MockClient((request) async {
             throw Exception('XMLHttpRequest error');
@@ -220,7 +221,7 @@ void main() {
     );
 
     test('createLinePayCheckout throws when id token is missing', () async {
-      final service = PaymentService(idTokenProvider: () async => null);
+      final service = LegacyPaymentService(idTokenProvider: () async => null);
       expect(
         () => service.createLinePayCheckout(
           amount: 120000,
@@ -232,7 +233,7 @@ void main() {
     });
 
     test('createLinePayCheckout maps backend http error', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           return http.Response(
@@ -258,7 +259,7 @@ void main() {
     });
 
     test('createLinePayCheckout returns parsed result', () async {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         idTokenProvider: () async => 'token',
         client: MockClient((request) async {
           return http.Response(

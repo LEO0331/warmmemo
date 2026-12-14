@@ -3,7 +3,6 @@ import 'package:warmmemo/core/data/app_failure.dart';
 import 'package:warmmemo/core/data/app_policies.dart';
 import 'package:warmmemo/core/data/debouncer.dart';
 import 'package:warmmemo/core/data/memory_cache_store.dart';
-import 'package:warmmemo/core/data/optimistic_mutation.dart';
 import 'package:warmmemo/core/data/request_policy.dart';
 import 'package:warmmemo/core/data/retry.dart';
 import 'package:warmmemo/core/data/view_state.dart';
@@ -87,7 +86,7 @@ void main() {
     });
   });
 
-  group('core/data - Retry & optimistic/value objects', () {
+  group('core/data - Retry & view states', () {
     test('withRetry retries until success', () async {
       var attempt = 0;
       final result = await withRetry(
@@ -124,24 +123,16 @@ void main() {
       expect(attempt, 1);
     });
 
-    test('optimistic mutation and view states are constructible', () {
+    test('view states are constructible', () {
       const idle = IdleState();
       const loading = LoadingState();
       const success = SuccessState(message: 'done');
       const error = ErrorState('fail');
-      final mutation = OptimisticMutation<int>(
-        previous: 1,
-        optimistic: 2,
-        committed: 3,
-      );
 
       expect(idle, isA<ViewState>());
       expect(loading, isA<ViewState>());
       expect(success.message, 'done');
       expect(error.message, 'fail');
-      expect(mutation.previous, 1);
-      expect(mutation.optimistic, 2);
-      expect(mutation.committed, 3);
     });
   });
 }

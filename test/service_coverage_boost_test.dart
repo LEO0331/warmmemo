@@ -11,6 +11,7 @@ import 'package:warmmemo/data/models/draft_models.dart';
 import 'package:warmmemo/data/services/cyber_skill_storage_service.dart';
 import 'package:warmmemo/data/services/notification_service.dart';
 import 'package:warmmemo/data/services/payment_service.dart';
+import 'package:warmmemo/data/legacy/legacy_payment_service.dart';
 import 'package:warmmemo/data/services/reminder_service.dart';
 import 'package:warmmemo/data/services/token_wallet_service.dart';
 
@@ -189,7 +190,7 @@ void main() {
 
   group('Coverage boost: PaymentService', () {
     test('hosted mode branches: missing/invalid/success', () async {
-      final missing = PaymentService(
+      final missing = LegacyPaymentService(
         useHostedPaymentLinks: true,
         paymentLink120000: '',
       );
@@ -204,7 +205,7 @@ void main() {
         throwsA(isA<StateError>()),
       );
 
-      final invalid = PaymentService(
+      final invalid = LegacyPaymentService(
         useHostedPaymentLinks: true,
         paymentLink120000: 'javascript:alert(1)',
       );
@@ -225,7 +226,7 @@ void main() {
         ),
       );
 
-      final ok = PaymentService(
+      final ok = LegacyPaymentService(
         useHostedPaymentLinks: true,
         paymentLink120000: 'https://buy.stripe.com/test_120000',
       );
@@ -244,7 +245,7 @@ void main() {
     });
 
     test('hosted checkout requires Stripe HTTPS and adds order reference', () {
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         paymentLink120000: 'https://buy.stripe.com/test_120000?locale=zh-TW',
       );
       final uri = service.hostedCheckoutUriForAmount(
@@ -260,7 +261,7 @@ void main() {
         'http://buy.stripe.com/test_120000',
         'https://stripe.example/test_120000',
       ]) {
-        final unsafeService = PaymentService(paymentLink120000: unsafe);
+        final unsafeService = LegacyPaymentService(paymentLink120000: unsafe);
         expect(
           () => unsafeService.hostedCheckoutUriForAmount(120000),
           throwsA(isA<StateError>()),
@@ -284,7 +285,7 @@ void main() {
         auth: auth,
         ensureUserProfile: (_) async {},
       );
-      final service = PaymentService(
+      final service = LegacyPaymentService(
         authService: authService,
         client: MockClient((request) async {
           final authHeader = request.headers['authorization'] ?? '';
@@ -318,7 +319,7 @@ void main() {
     });
 
     test('linepay catches xhr-like error and validates payload/url', () async {
-      final xhrService = PaymentService(
+      final xhrService = LegacyPaymentService(
         idTokenProvider: () async => 't',
         client: MockClient((_) async {
           throw Exception('XMLHttpRequest error');
@@ -339,7 +340,7 @@ void main() {
         ),
       );
 
-      final missing = PaymentService(
+      final missing = LegacyPaymentService(
         idTokenProvider: () async => 't',
         client: MockClient((_) async {
           return http.Response('{"invoiceId":"tx_only"}', 200);
@@ -360,7 +361,7 @@ void main() {
         ),
       );
 
-      final invalidUrl = PaymentService(
+      final invalidUrl = LegacyPaymentService(
         idTokenProvider: () async => 't',
         client: MockClient((_) async {
           return http.Response(
