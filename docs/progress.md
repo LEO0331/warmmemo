@@ -8,6 +8,10 @@
 - Retained the optional `glob`/`minimatch` chain based on the previous applicability review; current alert status cannot be read through GitHub MCP. No alerts dismissed. Static lockfile comparison passed; existing CI must verify clean installs, backend tests, Flutter analysis and coverage.
 
 
+## 2026-12-14 — 商業流程一致性（PR A）
+
+- 方案型別與金額契約、結帳重試識別碼、訂單交易式更新、點數扣除與帳本一致性。待 CI 與 Emulator 驗證；正式規則需與新版前端協調發布。[契約及發布說明](business-integrity.md)
+
 ## 2026-11-17 資安稽核修補
 
 - 管理台依文件路徑回填舊訂單，僅更新 schema 與金額欄位，略過無法解析的訂單。Firestore 驗證新訂單欄位與方案金額，分開處理付款與提案更新，保障已確認的付款。

@@ -71,6 +71,7 @@ class OrderRepository {
     save: () => _service.updateOrder(
       uid: uid,
       purchase: next,
+      previous: previous,
       mutationId: _mutationId(uid, next.id),
     ),
   );

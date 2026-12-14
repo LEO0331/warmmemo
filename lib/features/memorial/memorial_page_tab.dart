@@ -1550,16 +1550,16 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
         });
   }
 
+  final _tokenDebits = TokenDebitSession();
+
   Future<bool> _consumeTokenOrShowTopUp(AdvancedServiceType type) async {
     final uid = AuthService.instance.currentUser?.uid;
     if (uid == null) {
       _showMessage('請先登入。');
       return false;
     }
-    final result = await TokenWalletService.instance.consume(
-      uid: uid,
-      type: type,
-    );
+    final result = await _tokenDebits.consume(uid, type);
+    if (!mounted || AuthService.instance.currentUser?.uid != uid || result == null) return false;
     if (result.ok) return true;
     final message = result.errorCode == 'insufficient-balance'
         ? '${result.message ?? '點數不足。'} 目前餘額：${result.balanceAfter}。'

@@ -246,3 +246,7 @@ Files changed:
 1. For product work, set `activeFeatureId` to one planned item and replace this entry with that feature's evidence.
 2. Run a browser check from a normal local browser or deployed preview that changes from the landing page to a `#/m/<slug>` link in the same tab.
 3. Run `./init.sh` (or its equivalent Flutter commands on Windows) before broad implementation work.
+
+## 2026-12-14 — PR A business integrity
+
+Implemented typed checkout catalog and workflow transitions, persisted checkout attempt IDs, transactional order patches, wallet replay IDs and paired Firestore ledger rules. Optional invoice route fails closed. Added regression tests and rollout instructions in docs/business-integrity.md. CI and emulator verification pending; production client/rules must be coordinated. No production rules or functions deployed.

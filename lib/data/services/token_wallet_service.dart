@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/order_contract.dart';
+
 typedef TransactionRunner =
     Future<T> Function<T>(TransactionHandler<T> transactionHandler);
 
@@ -112,18 +114,42 @@ class TokenWalletService {
     return (snapshot.data()?['tokenBalance'] as num?)?.toInt() ?? 0;
   }
 
+  String newOperationId(String uid) => _tokenLogs(uid).doc().id;
+
   Future<TokenConsumeResult> consume({
     required String uid,
     required AdvancedServiceType type,
     String? note,
+    String? operationId,
   }) async {
     final definition = definitions[type]!;
     final userRef = _userDoc(uid);
+    final id = operationId ?? newOperationId(uid);
+    if (!validOperationId(id)) {
+      return const TokenConsumeResult(
+        ok: false, balanceAfter: 0, errorCode: 'invalid-operation-id',
+      );
+    }
+    final logRef = _tokenLogs(uid).doc(id);
 
     try {
       return await _transactionRunner((tx) async {
         final snap = await tx.get(userRef);
-        final balance = (snap.data()?['tokenBalance'] as num?)?.toInt() ?? 0;
+        final existing = (await tx.get(logRef)).data();
+        final raw = snap.data()?['tokenBalance'];
+        final balance = raw is int && raw >= 0 ? raw : 0;
+        if (existing != null) {
+          if (existing['type'] != 'consume' ||
+              existing['service'] != type.name ||
+              existing['cost'] != definition.cost ||
+              existing['balanceAfter'] is! int ||
+              existing['operationId'] != id) {
+            return TokenConsumeResult(
+              ok: false, balanceAfter: balance, errorCode: 'operation-conflict',
+            );
+          }
+          return TokenConsumeResult(ok: true, balanceAfter: balance);
+        }
         if (balance < definition.cost) {
           return TokenConsumeResult(
             ok: false,
@@ -135,9 +161,11 @@ class TokenWalletService {
         final after = balance - definition.cost;
         tx.set(userRef, {
           'tokenBalance': after,
+          'tokenOperationId': id,
           'tokenUpdatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
-        tx.set(_tokenLogs(uid).doc(), {
+        tx.set(logRef, {
+          'operationId': id,
           'type': 'consume',
           'service': definition.type.name,
           'title': definition.title,
@@ -176,6 +204,36 @@ class TokenWalletService {
         return '連線逾時，請檢查網路後再試。';
       default:
         return '點數扣除失敗，請稍後再試。';
+    }
+  }
+}
+
+/// Holds a failed/unknown debit attempt until the next retry in this widget.
+/// A successful debit releases the ID for a deliberately new invocation.
+class TokenDebitSession {
+  TokenDebitSession({TokenWalletService? service}) : _service = service;
+
+  final TokenWalletService? _service;
+  final _pending = <(String, AdvancedServiceType), String>{};
+  final _busy = <(String, AdvancedServiceType)>{};
+
+  Future<TokenConsumeResult?> consume(
+    String uid,
+    AdvancedServiceType type,
+  ) async {
+    final key = (uid, type);
+    if (!_busy.add(key)) return null;
+    try {
+      final service = _service ?? TokenWalletService.instance;
+      final id = _pending.putIfAbsent(key, () => service.newOperationId(uid));
+      final result = await service.consume(uid: uid, type: type, operationId: id);
+      if (result.ok || result.errorCode == 'insufficient-balance' ||
+          result.errorCode == 'operation-conflict') {
+        _pending.remove(key);
+      }
+      return result;
+    } finally {
+      _busy.remove(key);
     }
   }
 }
