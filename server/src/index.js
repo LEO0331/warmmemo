@@ -29,8 +29,8 @@ app.use(
 );
 app.use(express.json());
 
-// Ensure OPTIONS preflight is handled
-app.options('*', cors());
+// Use a RegExp catch-all supported by both Express 4 and Express 5.
+app.options(/.*/, cors());
 
 // Health
 app.get('/health', (_req, res) => {
