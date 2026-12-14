@@ -227,6 +227,10 @@ class PurchaseService {
       final order = _readAdminOrder(doc, doc.data());
       if (order != null) items.add(order);
     }
+    developer.log(
+      'Admin page: scanned=${snapshot.docs.length}, decoded=${items.length}, legacy=$legacyScan',
+      name: 'PurchaseService',
+    );
     await _backfillSchemaIfNeeded(items);
     final next = snapshot.docs.length > limit
         ? _encodeAdminOrdersCursor(docs.last, legacyScan)

@@ -258,3 +258,7 @@ PR A merged at 6146deac; CI 49194417112 passed. PR B extracts the pure order wor
 ## 2026-12-14 — PR C business verification
 
 PR B merged at d048eaab; CI 49197096366 passed. Added shared independent business contracts, exact wire golden, deterministic financial/wallet properties, finite model exploration, six targeted mutations, mandatory demo Firestore Emulator verification and unknown-state rule alignment. CI/emulator execution pending; no production rules or data changed. See docs/business-verification.md.
+
+## 2026-12-14 — PR D runtime reliability
+
+PR C merged at 02efd713; CI 49200560381 passed. PR D adds serialized order mutations, session invalidation, bounded admin cursors, explicit consent and atomic publication, CSV safety, fault tests and local counters. CI pending; index and privacy rule rollout require owner review. No production changes.

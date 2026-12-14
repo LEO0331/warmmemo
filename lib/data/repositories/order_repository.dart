@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import '../../core/data/cache_store.dart';
 import '../../core/data/memory_cache_store.dart';
@@ -24,6 +25,14 @@ class OrderRepository {
   final _revisions = <String, int>{};
   int _session = 0;
   int _mutationSequence = 0;
+  final _counts = <String, int>{};
+
+  Map<String, int> get runtimeCounts => Map.unmodifiable(_counts);
+
+  void _record(String event) {
+    _counts.update(event, (value) => value + 1, ifAbsent: () => 1);
+    developer.log(event, name: 'OrderRepository');
+  }
 
   String _identity(Purchase order) => order.docPath ?? order.id ?? '';
   String _cacheKey(String uid) => 'orders:$uid';
@@ -44,6 +53,7 @@ class OrderRepository {
     _inflight.clear();
     _optimistic.clear();
     _revisions.clear();
+    _counts.clear();
   }
 
   Stream<List<Purchase>> watchOrders(
@@ -75,9 +85,11 @@ class OrderRepository {
     final future = withRetry(() async {
       final items = await _service.fetchUserOrders(uid);
       if (session != _session) throw StateError('order-session-changed');
-      if (revision == _revision(uid)) {
-        _cache.set(key, items, ttl: policy.ttl);
+      if (revision != _revision(uid)) {
+        _record('read_superseded');
+        throw StateError('order-read-superseded');
       }
+      _cache.set(key, items, ttl: policy.ttl);
       return _mergeOptimistic(uid, items);
     }, policy: policy, canRetry: (error) => error is! StateError);
     _inflight[key] = future;
@@ -132,13 +144,21 @@ class OrderRepository {
     final done = Completer<void>();
     _tails[key] = done.future;
     try {
-      if (prior != null) await prior;
+      if (prior != null) {
+        if (session == _session) _record('mutation_queued');
+        await prior;
+      }
       if (session != _session) throw StateError('order-session-changed');
       final pending = _optimistic.putIfAbsent(uid, () => <String, Purchase>{});
       if (id.isNotEmpty) pending[id] = next;
       _invalidate(uid);
       try {
-        return await save();
+        final result = await save();
+        if (session == _session) _record('mutation_committed');
+        return result;
+      } catch (_) {
+        if (session == _session) _record('mutation_failed');
+        rethrow;
       } finally {
         // Only this serialized operation owns this overlay. Never restore a
         // previously cached full snapshot over a newer server result.

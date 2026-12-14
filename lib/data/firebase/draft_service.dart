@@ -61,7 +61,12 @@ class FirebaseDraftService {
     );
     final data = snapshot.data();
     if (data == null || data['publicationVersion'] != 2) return null;
-    return PublicMemorialProfile.fromMap(data);
+    return PublicMemorialProfile.fromMap({
+      'slug': data['slug'],
+      'ownerUid': data['ownerUid'],
+      'updatedAt': data['updatedAt'],
+      for (final key in publicFieldLabels.keys) key: data[key],
+    });
   }
 
   Future<bool> isMemorialSlugAvailable(

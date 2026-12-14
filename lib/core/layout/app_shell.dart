@@ -140,6 +140,7 @@ class _AppShellState extends State<AppShell>
               _isAdmin = nextIsAdmin;
               _loadingRole = false;
               if (roleChanged) {
+                OrderRepository.instance.clearSession();
                 _resetDeferredTabs();
               }
               if (_selectedIndex >= _destinations.length) {

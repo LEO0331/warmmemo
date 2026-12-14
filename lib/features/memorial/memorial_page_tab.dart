@@ -1099,19 +1099,13 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
     setState(() => _stats = stats);
   }
 
-  Future<void> _saveDraft({
-    bool? isPublished,
-    DateTime? publicUpdatedAt,
-  }) async {
+  Future<void> _saveDraft() async {
     final uid = AuthService.instance.currentUser?.uid;
     if (uid == null) return;
     _normalizeMemorialInputs();
     _ensureSlugIfNeeded();
 
-    final draft = _buildSanitizedDraft(
-      isPublished: isPublished ?? _isPublished,
-      publicUpdatedAt: publicUpdatedAt,
-    );
+    final draft = _currentMemorialDraft;
     await FirebaseDraftService.instance.saveMemorial(uid, draft);
     await _refreshStats(uid);
   }
@@ -1254,9 +1248,21 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
     if (uid == null || slug.isEmpty) return false;
 
     if (mounted) setState(() => _isCheckingSlug = true);
-    final available = await FirebaseDraftService.instance
-        .isMemorialSlugAvailable(slug, excludingUid: uid);
-    if (!mounted) return available;
+    bool available;
+    try {
+      available = await FirebaseDraftService.instance
+          .isMemorialSlugAvailable(slug, excludingUid: uid);
+    } catch (_) {
+      if (mounted && _sanitizeSlug(_slugController.text) == slug) {
+        setState(() {
+          _isCheckingSlug = false;
+          _slugStatus = '無法檢查代稱，請稍後再試。';
+        });
+      }
+      return false;
+    }
+    if (!mounted || _sanitizeSlug(_slugController.text) != slug ||
+        AuthService.instance.currentUser?.uid != uid) return false;
     setState(() {
       _isCheckingSlug = false;
       _slugStatus = available ? '此代稱可使用。' : '此代稱已被使用。';
@@ -1436,28 +1442,6 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
     qrEnabled: _isPublished,
     publicUpdatedAt: DateTime.now(),
   );
-
-  MemorialDraft _buildSanitizedDraft({
-    required bool isPublished,
-    DateTime? publicUpdatedAt,
-  }) {
-    return MemorialDraft(
-      name: _nameValue,
-      nickname: _nicknameValue,
-      motto: _mottoValue,
-      bio: _bioValue,
-      highlights: _highlightsValue,
-      willNote: _willNoteValue,
-      meaningLifeStory: _meaningLifeStoryValue,
-      meaningPurpose: _meaningPurposeValue,
-      meaningMatteredTo: _meaningMatteredToValue,
-      meaningMemoriesToKeep: _meaningMemoriesToKeepValue,
-      slug: _sanitizeSlug(_slugController.text),
-      isPublished: isPublished,
-      qrEnabled: isPublished,
-      publicUpdatedAt: publicUpdatedAt,
-    );
-  }
 
   String get _nameValue =>
       _sanitizeSingleLine(_nameController.text, maxLength: 40);

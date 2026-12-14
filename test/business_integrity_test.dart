@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -6,6 +7,10 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:warmmemo/core/export/compliance_exporter.dart';
+import 'package:warmmemo/data/firebase/draft_service.dart';
+import 'package:warmmemo/data/models/draft_models.dart';
+import 'package:warmmemo/data/repositories/order_repository.dart';
 import 'package:warmmemo/data/models/order_contract.dart';
 import 'package:warmmemo/domain/order_workflow.dart';
 import 'package:warmmemo/data/models/purchase.dart';
@@ -373,4 +378,115 @@ void main() {
       }
     });
   });
+
+  group('PR D runtime fault contracts', () {
+    test('same-order writes serialize and failure does not overwrite the next mutation', () async {
+      final db = FakeFirebaseFirestore();
+      final service = _ControlledPurchaseService(db);
+      final repo = OrderRepository(service: service);
+      final original = await service.createOrRecoverCheckout(
+        uid: 'runtime', plan: CheckoutPlan.city, attemptId: 'order',
+      );
+      final first = repo.updateOrderOptimistic(
+        uid: 'runtime', previous: original, next: original.copyWith(notes: 'failed'),
+      );
+      final failure = expectLater(first, throwsStateError);
+      await service.entered.future;
+      final second = repo.updateOrderOptimistic(
+        uid: 'runtime', previous: original, next: original.copyWith(notes: 'saved'),
+      );
+      expect(service.calls, 1);
+      service.release.complete();
+      await failure;
+      final saved = await second;
+      expect(saved.notes, 'saved');
+      expect(service.calls, 2);
+      expect((await repo.fetchOrders('runtime')).single.notes, 'saved');
+      expect(repo.runtimeCounts['mutation_queued'], 1);
+      expect(repo.runtimeCounts['mutation_failed'], 1);
+      expect(repo.runtimeCounts['mutation_committed'], 1);
+      repo.clearSession();
+      expect(repo.runtimeCounts, isEmpty);
+    });
+
+    test('late fetch from previous session is rejected', () async {
+      final db = FakeFirebaseFirestore();
+      final service = _DelayedReadService(db);
+      final repo = OrderRepository(service: service);
+      final pending = repo.fetchOrders('runtime');
+      final failure = expectLater(pending, throwsStateError);
+      repo.clearSession();
+      service.read.complete([]);
+      await failure;
+    });
+
+    test('publication consent replaces fields, keeps private data, and removes prior slug', () async {
+      final db = FakeFirebaseFirestore();
+      final service = FirebaseDraftService(firestore: db);
+      final draft = MemorialDraft(name: 'Fixture', bio: 'Story', willNote: 'Private will', slug: 'old-slug');
+      await service.saveObituary('u', ObituaryDraft(customNote: 'Private obituary'));
+      await service.publishMemorial('u', draft, consentedFields: {'name', 'bio'});
+      final ref = db.collection('public_memorials').doc('old-slug');
+      expect((await ref.get()).data()?['bio'], 'Story');
+      expect((await ref.get()).data()?.containsKey('willNote'), isFalse);
+      expect((await ref.get()).data()?.containsKey('obituaryCustomNote'), isFalse);
+      await service.publishMemorial('u', draft, consentedFields: {'name'});
+      expect((await ref.get()).data()?.containsKey('bio'), isFalse);
+      expect((await service.loadMemorial('u'))?.willNote, 'Private will');
+      await service.saveMemorial('u', MemorialDraft(name: 'Edited', slug: 'new-slug'));
+      expect((await service.loadMemorial('u'))?.slug, 'old-slug');
+      await service.publishMemorial('u', MemorialDraft(name: 'Fixture', slug: 'new-slug'), consentedFields: {'name'});
+      expect((await ref.get()).exists, isFalse);
+      await service.unpublishMemorial('u', 'new-slug');
+      expect((await service.loadMemorial('u'))?.isPublished, isFalse);
+      expect((await db.collection('public_memorials').doc('new-slug').get()).exists, isFalse);
+    });
+
+    test('legacy publication cannot be loaded by the new public client', () async {
+      final db = FakeFirebaseFirestore();
+      final service = FirebaseDraftService(firestore: db);
+      await db.collection('public_memorials').doc('legacy').set({'ownerUid': 'u', 'willNote': 'private'});
+      expect(await service.loadPublicMemorialBySlug('legacy'), isNull);
+      await expectLater(service.publishMemorial('u', MemorialDraft(name: 'Fixture', slug: 'legacy'), consentedFields: {'willNote'}), throwsArgumentError);
+    });
+
+    test('CSV preserves literal text and neutralizes formula-like cells', () {
+      expect(ComplianceExporter.csvCell('a,b"c'), '"a,b""c"');
+      expect(ComplianceExporter.csvCell('=1+1'), '"\'=1+1"');
+      expect(ComplianceExporter.csvCell('  @x'), '"\'  @x"');
+      expect(ComplianceExporter.csvCell('＋1'), '"\'＋1"');
+      expect(ComplianceExporter.csvCell('one\ntwo'), '"one\ntwo"');
+      expect(ComplianceExporter.csvCell('\ttext'), '"\'\ttext"');
+    });
+  });
+}
+
+class _ControlledPurchaseService extends PurchaseService {
+  _ControlledPurchaseService(FirebaseFirestore db) : super(firestore: db);
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<Purchase> updateOrder({
+    required String uid,
+    required Purchase purchase,
+    required Purchase previous,
+    String? mutationId,
+  }) async {
+    if (++calls == 1) {
+      entered.complete();
+      await release.future;
+      throw StateError('synthetic write failure');
+    }
+    return super.updateOrder(uid: uid, purchase: purchase, previous: previous, mutationId: mutationId);
+  }
+}
+
+class _DelayedReadService extends PurchaseService {
+  _DelayedReadService(FirebaseFirestore db) : super(firestore: db);
+  final read = Completer<List<Purchase>>();
+
+  @override
+  Future<List<Purchase>> fetchUserOrders(String uid, {int? limit}) => read.future;
 }

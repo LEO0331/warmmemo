@@ -420,6 +420,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
                           style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 10),
+                        const Text('此連結與 QR 碼內含訃聞資料，非加密；轉傳後無法撤回。'),
                         SelectableText(
                           _obituaryShareUrl,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -724,6 +725,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   }
 
   Future<void> _openObituaryLink() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     final uri = Uri.tryParse(_obituaryShareUrl);
     if (uri == null) {
       _showMessage('連結格式有誤。');
@@ -771,6 +773,7 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   }
 
   Future<void> _downloadQrImage() async {
+    if (!await _confirmObituaryDisclosure() || !mounted) return;
     final bytes = await _captureQrImage();
     if (bytes == null) {
       _showMessage('目前無法產生 QR 圖片。');
