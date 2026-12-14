@@ -262,3 +262,7 @@ PR B merged at d048eaab; CI 49197096366 passed. Added shared independent busines
 ## 2026-12-14 — PR D runtime reliability
 
 PR C merged at 02efd713; CI 49200560381 passed. PR D adds serialized order mutations, session invalidation, bounded admin cursors, explicit consent and atomic publication, CSV safety, fault tests and local counters. CI pending; index and privacy rule rollout require owner review. No production changes.
+
+## 2026-12-14 — PR E CI governance
+
+PR D #46 and corrective #47 merged before completion; #47 emulator passed 12/12, Flutter analysis passed, but formatter failed on invalid historical base. Main CI 49203607841 also failed formatting. PR E repairs historical formatter handling, preserves all existing gates, adds required-quality aggregation, release compilation, dependency non-regression and scheduled audit, and exact-SHA-approved Pages deployment with provenance smoke. Main is unprotected and no ruleset exists. New CI pending; owner must configure required check and coordinate rules/index rollout before approving a release. No production setting changed.

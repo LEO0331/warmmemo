@@ -147,6 +147,7 @@ jobs:
           channel: stable
           flutter-version: '3.47.2'
       - run: flutter pub get --enforce-lockfile
+      - run: flutter --version --machine | node tools/release-policy.mjs sdk
       - name: Compile release web bundle without payment configuration
         run: flutter build web --release --no-pub --base-href /warmmemo/
       - name: Validate static release output

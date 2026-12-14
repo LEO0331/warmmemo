@@ -148,3 +148,5 @@ Recent documentation-relevant changes to keep in sync:
   - `lib/core/utils/download_text_stub.dart`
   - `lib/core/utils/import_json_stub.dart`
   - `test/core_utils_stub_test.dart`
+
+Release controls: [CI governance](ci-governance.md) defines required-quality, exact-SHA release approval, pinned tooling, dependency audits and public static artifact verification. Firebase rules/index deployment remains separate and requires owner review.

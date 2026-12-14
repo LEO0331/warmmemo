@@ -83,3 +83,7 @@ If the task spans 3 or more of the areas above, load:
 - `docs/system_design_architecture_tradeoffs.md`
 
 Do not load every doc by default.
+
+### CI, dependency and deployment changes
+
+Read `docs/ci-governance.md`, `.github/workflows/ci.yml`, `.github/workflows/deploy.yml` and the relevant tooling tests. Verify exact SHA, all required lanes, rules/index coordination and approval; never use live user data or payment credentials for CI.

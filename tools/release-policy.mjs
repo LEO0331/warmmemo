@@ -57,8 +57,8 @@ export function verifySdk(version, expected) {
   if (version?.frameworkVersion !== expected.trim()) throw new Error('Unexpected Flutter SDK');
 }
 
-async function smoke(sha) {
-  if (!shaPattern.test(sha)) throw new Error('Invalid release revision');
+async function smoke(sha, expectedDigest) {
+  if (!shaPattern.test(sha) || !/^[a-f0-9]{64}$/.test(expectedDigest ?? '')) throw new Error('Invalid release provenance');
   const origin = 'https://leo0331.github.io/warmmemo/';
   for (let attempt = 0; attempt < 8; attempt++) {
     try {
@@ -69,7 +69,7 @@ async function smoke(sha) {
       };
       const manifest = await (await get('release-manifest.json')).json();
       if (manifest.schemaVersion !== 1 || manifest.commit !== sha ||
-          !/^[a-f0-9]{64}$/.test(manifest.mainJsSha256)) throw new Error('Release not visible');
+          manifest.mainJsSha256 !== expectedDigest) throw new Error('Release not visible');
       const html = await (await get('index.html')).text();
       if (!html.includes('<base href="/warmmemo/">') || !html.includes('flutter_bootstrap.js')) throw new Error('Unexpected index');
       const js = Buffer.from(await (await get('main.dart.js')).arrayBuffer());
@@ -97,7 +97,7 @@ async function main() {
   } else if (command === 'sdk') {
     verifySdk(JSON.parse(readFileSync(0, 'utf8')), readFileSync('.flutter-version', 'utf8'));
   } else if (command === 'smoke') {
-    await smoke(path);
+    await smoke(path, sha);
   } else {
     throw new Error('Unknown release policy command');
   }
