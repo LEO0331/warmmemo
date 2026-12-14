@@ -212,7 +212,8 @@ class PurchaseService {
     if (limit < 1 || limit > 100) throw ArgumentError.value(limit, 'limit');
     Query<Map<String, dynamic>> query = _firestore.collectionGroup('orders');
     if (!legacyScan) query = query.orderBy('createdAt', descending: true);
-    query = query.orderBy(FieldPath.documentId, descending: true);
+    // A key-only collection-group scan must use ascending key order.
+    query = query.orderBy(FieldPath.documentId, descending: !legacyScan);
     if (startAfterDocPath != null) {
       final cursor = _decodeAdminOrdersCursor(startAfterDocPath, legacyScan);
       query = query.startAfter([

@@ -1261,8 +1261,11 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
       }
       return false;
     }
-    if (!mounted || _sanitizeSlug(_slugController.text) != slug ||
-        AuthService.instance.currentUser?.uid != uid) return false;
+    if (!mounted ||
+        _sanitizeSlug(_slugController.text) != slug ||
+        AuthService.instance.currentUser?.uid != uid) {
+      return false;
+    }
     setState(() {
       _isCheckingSlug = false;
       _slugStatus = available ? '此代稱可使用。' : '此代稱已被使用。';

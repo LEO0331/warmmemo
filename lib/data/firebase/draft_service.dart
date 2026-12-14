@@ -133,9 +133,10 @@ class FirebaseDraftService {
       if (existing != null && existing['ownerUid'] != uid) {
         throw StateError('memorial-slug-conflict');
       }
-      final oldSlug = oldDraft?['isPublished'] == true
-          ? oldDraft?['slug'] as String?
-          : null;
+      String? oldSlug;
+      if (oldDraft != null && oldDraft['isPublished'] == true) {
+        oldSlug = oldDraft['slug'] as String?;
+      }
       DocumentReference<Map<String, dynamic>>? oldRef;
       if (oldSlug != null && oldSlug.isNotEmpty && oldSlug != slug) {
         final candidate = _publicMemorialDoc(oldSlug);
