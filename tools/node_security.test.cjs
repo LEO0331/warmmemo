@@ -172,7 +172,21 @@ test('standalone server preserves health, preflight and Firebase authentication'
   assert.equal(health.status, 200);
   assert.equal((await health.json()).ok, true);
   const route = `${url}/api/payments/line/request`;
-  assert.equal((await fetch(route, { method: 'OPTIONS' })).status, 204);
+  for (const preflightPath of ['/', '/api/payments/line/request', '/unregistered/path']) {
+    const preflight = await fetch(`${url}${preflightPath}`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://example.test',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://example.test');
+    assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+    assert.match(preflight.headers.get('access-control-allow-methods') ?? '', /\bPOST\b/);
+    assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /\bauthorization\b/i);
+  }
   for (const [token, status, error] of [
     [null, 401, 'Missing authorization token.'],
     ['test-invalid', 401, 'Invalid authorization token.'],
