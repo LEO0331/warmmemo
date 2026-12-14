@@ -263,7 +263,7 @@ service cloud.firestore {
         ])
         && log.operationId == logId
         && log.type == 'consume' && log.cost == 1
-        && log.service in [
+        && log.get('service', '') in [
           'memorialPreview', 'memorialExportPdf', 'memorialExportImage',
           'obituaryGenerate', 'obituaryRewrite', 'obituaryExportPdf',
           'obituaryExportImage'
