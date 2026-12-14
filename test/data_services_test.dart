@@ -297,7 +297,7 @@ void main() {
       expect(created.docPath, contains('users/userA/orders/'));
 
       final updated = created.copyWith(status: 'received');
-      await purchaseService.updateOrder(uid: 'userA', purchase: updated);
+      await purchaseService.updateOrder(uid: 'userA', previous: created, purchase: updated);
 
       final doc = await db.doc(updated.docPath!).get();
       expect(doc.data()?['status'], 'received');
@@ -368,6 +368,7 @@ void main() {
 
         await purchaseService.updateOrder(
           uid: 'u9',
+          previous: Purchase.fromMap((await ref.get()).data()!, id: 'o1', userId: 'u9'),
           purchase: Purchase(
             id: 'o1',
             userId: 'u9',
@@ -612,6 +613,7 @@ void main() {
       final purchaseService = PurchaseService(firestore: db);
       await purchaseService.updateOrder(
         uid: 'u1',
+        previous: Purchase(planName: 'NoId', priceLabel: 'NT\$ 120,000', priceAmount: 120000, status: 'pending'),
         purchase: Purchase(
           planName: 'NoId',
           priceLabel: 'NT\$ 120,000',
@@ -641,6 +643,7 @@ void main() {
       );
       await purchaseService.updateOrder(
         uid: 'u-meta',
+        previous: created,
         purchase: created.copyWith(status: 'received'),
         mutationId: 'm-123',
       );

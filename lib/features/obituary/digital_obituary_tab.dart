@@ -648,16 +648,16 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  final _tokenDebits = TokenDebitSession();
+
   Future<bool> _consumeTokenOrShowTopUp(AdvancedServiceType type) async {
     final uid = AuthService.instance.currentUser?.uid;
     if (uid == null) {
       _showMessage('請先登入再使用進階功能。');
       return false;
     }
-    final result = await TokenWalletService.instance.consume(
-      uid: uid,
-      type: type,
-    );
+    final result = await _tokenDebits.consume(uid, type);
+    if (!mounted || AuthService.instance.currentUser?.uid != uid || result == null) return false;
     if (result.ok) return true;
     final message = result.errorCode == 'insufficient-balance'
         ? '${result.message ?? '點數不足'}（目前 ${result.balanceAfter} 點）'

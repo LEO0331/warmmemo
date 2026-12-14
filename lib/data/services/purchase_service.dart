@@ -3,63 +3,75 @@ import 'dart:developer' as developer;
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/purchase.dart';
+import '../models/order_contract.dart';
 
 class OrderWorkflow {
-  static const List<String> caseStatuses = ['pending', 'received', 'complete'];
-  static const List<String> paymentStatuses = [
-    'awaiting_checkout',
-    'checkout_created',
-    'paid',
-    'failed',
-    'cancelled',
-    'expired',
-  ];
+  static final List<String> caseStatuses = List.unmodifiable(
+    CaseStatus.values.map((value) => value.name),
+  );
+  static final List<String> paymentStatuses = List.unmodifiable(
+    OrderPaymentStatus.values.map((value) => value.wire),
+  );
 
-  static const Map<String, Set<String>> _caseTransitions = {
-    'pending': {'pending', 'received'},
-    'received': {'received', 'complete'},
-    'complete': {'complete'},
+  static const _caseTransitions = {
+    CaseStatus.pending: {CaseStatus.pending, CaseStatus.received},
+    CaseStatus.received: {CaseStatus.received, CaseStatus.complete},
+    CaseStatus.complete: {CaseStatus.complete},
   };
-
-  static const Map<String, Set<String>> _paymentTransitions = {
-    'awaiting_checkout': {
-      'awaiting_checkout',
-      'checkout_created',
-      'cancelled',
-      'expired',
+  static const _paymentTransitions = {
+    OrderPaymentStatus.awaitingCheckout: {
+      OrderPaymentStatus.awaitingCheckout,
+      OrderPaymentStatus.checkoutCreated,
+      OrderPaymentStatus.cancelled,
+      OrderPaymentStatus.expired,
     },
-    'checkout_created': {
-      'checkout_created',
-      'paid',
-      'failed',
-      'cancelled',
-      'expired',
+    OrderPaymentStatus.checkoutCreated: {
+      OrderPaymentStatus.checkoutCreated,
+      OrderPaymentStatus.paid,
+      OrderPaymentStatus.failed,
+      OrderPaymentStatus.cancelled,
+      OrderPaymentStatus.expired,
     },
-    'paid': {'paid'},
-    'failed': {'failed', 'checkout_created'},
-    'cancelled': {'cancelled', 'checkout_created'},
-    'expired': {'expired', 'checkout_created'},
+    OrderPaymentStatus.paid: {OrderPaymentStatus.paid},
+    OrderPaymentStatus.failed: {
+      OrderPaymentStatus.failed,
+      OrderPaymentStatus.checkoutCreated,
+    },
+    OrderPaymentStatus.cancelled: {
+      OrderPaymentStatus.cancelled,
+      OrderPaymentStatus.checkoutCreated,
+    },
+    OrderPaymentStatus.expired: {
+      OrderPaymentStatus.expired,
+      OrderPaymentStatus.checkoutCreated,
+    },
   };
 
   static bool canChangeCaseStatus({required String from, required String to}) {
-    return _caseTransitions[from]?.contains(to) ?? false;
+    return _caseTransitions[CaseStatus.parse(from)]?.contains(
+          CaseStatus.parse(to),
+        ) ??
+        false;
   }
 
   static bool canChangePaymentStatus({
     required String from,
     required String to,
   }) {
-    return _paymentTransitions[from]?.contains(to) ?? false;
+    return _paymentTransitions[OrderPaymentStatus.parse(from)]?.contains(
+          OrderPaymentStatus.parse(to),
+        ) ??
+        false;
   }
 
   static Map<String, Set<String>> get caseTransitionGraph => {
     for (final entry in _caseTransitions.entries)
-      entry.key: Set<String>.from(entry.value),
+      entry.key.name: entry.value.map((value) => value.name).toSet(),
   };
 
   static Map<String, Set<String>> get paymentTransitionGraph => {
     for (final entry in _paymentTransitions.entries)
-      entry.key: Set<String>.from(entry.value),
+      entry.key.wire: entry.value.map((value) => value.wire).toSet(),
   };
 
   static bool canMarkComplete(Purchase order) {
@@ -67,7 +79,7 @@ class OrderWorkflow {
     final deliveredDone = order.deliverySchedule.any(
       (item) => item.code == 'delivered' && item.status == 'done',
     );
-    return paid && deliveredDone;
+    return paid && deliveredDone && order.deliverySchedule.length <= 3;
   }
 
   static void assertTransitionAllowed({
@@ -147,6 +159,51 @@ class PurchaseService {
         .collection('orders')
         .add(normalized.toMap());
     return normalized.copyWith(id: doc.id, userId: uid, docPath: doc.path);
+  }
+
+  /// Allocate before the first network write; retries use the same ID.
+  String newCheckoutAttemptId(String uid) =>
+      _users.doc(uid).collection('orders').doc().id;
+
+  Future<Purchase> createOrRecoverCheckout({
+    required String uid,
+    required CheckoutPlan plan,
+    required String attemptId,
+  }) async {
+    if (!validOperationId(attemptId)) {
+      throw ArgumentError('Invalid checkout attempt ID.');
+    }
+    final ref = _users.doc(uid).collection('orders').doc(attemptId);
+    final initial = Purchase(
+      id: attemptId,
+      userId: uid,
+      docPath: ref.path,
+      planName: plan.label,
+      priceLabel: plan.priceLabel,
+      priceAmount: plan.amountTwd,
+      status: CaseStatus.pending.name,
+      paymentProvider: 'stripe',
+      paymentStatus: OrderPaymentStatus.awaitingCheckout.wire,
+      paymentCurrency: 'twd',
+    );
+    return _firestore.runTransaction((tx) async {
+      final snapshot = await tx.get(ref);
+      final data = snapshot.data();
+      if (data == null) {
+        tx.set(ref, initial.toMap());
+        return initial;
+      }
+      final order = Purchase.fromMap(data, id: ref.id, docPath: ref.path);
+      if (order.userId != uid ||
+          order.planName != plan.label ||
+          order.priceLabel != plan.priceLabel ||
+          order.priceAmount != plan.amountTwd ||
+          order.paymentProvider != 'stripe' ||
+          order.paymentCurrency != 'twd') {
+        throw StateError('checkout-attempt-conflict');
+      }
+      return order;
+    });
   }
 
   Stream<List<Purchase>> userOrders(String uid) {
@@ -343,12 +400,43 @@ class PurchaseService {
     required Purchase purchase,
   }) async {
     if (purchase.id == null) return;
-    await _orderRef(uid, purchase).update({
-      'paymentProvider': purchase.paymentProvider,
-      'paymentStatus': purchase.paymentStatus,
-      'invoiceId': purchase.invoiceId,
-      'checkoutUrl': purchase.checkoutUrl,
-      'paymentCurrency': purchase.paymentCurrency,
+    final ref = _orderRef(uid, purchase);
+    await _firestore.runTransaction((tx) async {
+      final snapshot = await tx.get(ref);
+      final data = snapshot.data();
+      if (data == null) throw StateError('order-not-found');
+      final current = Purchase.fromMap(data, id: ref.id, docPath: ref.path);
+      if (current.userId != uid) throw StateError('order-owner-conflict');
+      final uri = Uri.tryParse(purchase.checkoutUrl ?? '');
+      if (current.status == 'complete' ||
+          current.paymentStatus == 'paid' ||
+          purchase.paymentStatus != 'checkout_created' ||
+          purchase.paymentProvider != 'stripe' ||
+          purchase.paymentCurrency != 'twd' ||
+          purchase.invoiceId != 'hosted_${ref.id}' ||
+          uri == null ||
+          uri.scheme != 'https' ||
+          uri.host != 'buy.stripe.com' ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasPort ||
+          uri.path.isEmpty ||
+          !OrderWorkflow.canChangePaymentStatus(
+            from: current.paymentStatus ?? 'checkout_created',
+            to: 'checkout_created',
+          )) {
+        throw StateError('workflow-invalid-transition:checkout');
+      }
+      final payload = <String, Object?>{
+        'paymentProvider': purchase.paymentProvider,
+        'paymentStatus': purchase.paymentStatus,
+        'invoiceId': purchase.invoiceId,
+        'checkoutUrl': purchase.checkoutUrl,
+        'paymentCurrency': purchase.paymentCurrency,
+      };
+      if (payload.entries.every((entry) => data[entry.key] == entry.value)) {
+        return;
+      }
+      tx.update(ref, payload);
     });
   }
 
@@ -362,40 +450,89 @@ class PurchaseService {
         : _users.doc(uid).collection('orders').doc(order.id);
   }
 
-  Future<void> updateOrder({
+  // Compare the fields the editor actually changed against the fresh document.
+  // A transaction retries on concurrent document writes; unrelated fields are
+  // preserved and conflicting edits must be refreshed instead of overwritten.
+  Future<Purchase> updateOrder({
     required String uid,
     required Purchase purchase,
+    required Purchase previous,
     String? mutationId,
   }) async {
-    if (purchase.id == null) return;
+    if (purchase.id == null) return purchase;
     final targetRef = _orderRef(uid, purchase);
-
-    final previousSnapshot = await targetRef.get();
-    if (previousSnapshot.exists) {
-      final previousData = previousSnapshot.data();
-      if (previousData != null) {
-        final previous = Purchase.fromMap(
-          previousData,
-          id: purchase.id,
-          userId: uid,
-          docPath: targetRef.path,
-        );
-        OrderWorkflow.assertTransitionAllowed(
-          previous: previous,
-          next: purchase,
-        );
+    return _firestore.runTransaction((tx) async {
+      final snapshot = await tx.get(targetRef);
+      final data = snapshot.data();
+      if (data == null) throw StateError('order-not-found');
+      if (data['userId'] != null && data['userId'] != uid) {
+        throw StateError('order-owner-conflict');
       }
-    }
+      final current = Purchase.fromMap(
+        data,
+        id: targetRef.id,
+        userId: uid,
+        docPath: targetRef.path,
+      );
+      if (previous.id != purchase.id ||
+          previous.userId != purchase.userId || previous.docPath != purchase.docPath) {
+        throw StateError('order-edit-conflict');
+      }
+      final before = previous.toMap();
+      final desired = purchase.toMap();
+      final currentMap = current.toMap();
+      const editable = [
+        'status', 'paymentStatus', 'paidAt', 'paymentIntentId',
+        'verifiedBy', 'verifiedAt', 'verificationNote', 'verificationLogs',
+        'companyName', 'contactNumber', 'agentName', 'notes',
+        'vendorAssignment', 'materialSelection', 'deliverySchedule',
+      ];
+      final patch = <String, Object?>{};
+      for (final key in editable) {
+        if (_sameValue(before[key], desired[key])) continue;
+        if (!_sameValue(before[key], currentMap[key])) {
+          throw StateError('order-edit-conflict');
+        }
+        patch[key] = desired[key];
+      }
+      final next = Purchase.fromMap(
+        {...currentMap, ...patch},
+        id: targetRef.id,
+        userId: uid,
+        docPath: targetRef.path,
+      );
+      OrderWorkflow.assertTransitionAllowed(previous: current, next: next);
+      if (current.needsSchemaMigration) {
+        patch['schemaVersion'] = Purchase.currentSchemaVersion;
+        patch['priceAmount'] = current.normalizedForStorage().priceAmount;
+      }
+      if (mutationId != null && mutationId.isNotEmpty) {
+        patch['clientMutationId'] = mutationId;
+        patch['clientUpdatedAt'] = DateTime.now().toIso8601String();
+      }
+      if (patch.isNotEmpty) tx.update(targetRef, patch);
+      return Purchase.fromMap(
+        {...currentMap, ...patch},
+        id: targetRef.id,
+        userId: uid,
+        docPath: targetRef.path,
+      );
+    });
+  }
 
-    final normalized = purchase
-        .copyWith(schemaVersion: Purchase.currentSchemaVersion)
-        .normalizedForStorage();
-    final payload = normalized.toMap();
-    if (mutationId != null && mutationId.isNotEmpty) {
-      payload['clientMutationId'] = mutationId;
-      payload['clientUpdatedAt'] = DateTime.now().toIso8601String();
+  bool _sameValue(Object? a, Object? b) {
+    if (a is List && b is List) {
+      return a.length == b.length &&
+          List.generate(a.length, (i) => i).every(
+            (i) => _sameValue(a[i], b[i]),
+          );
     }
-    await targetRef.set(payload, SetOptions(merge: true));
+    if (a is Map && b is Map) {
+      return a.length == b.length && a.keys.every(
+        (key) => b.containsKey(key) && _sameValue(a[key], b[key]),
+      );
+    }
+    return a == b;
   }
 
   Future<BatchUpdateReport> adminBatchUpdate({
@@ -506,8 +643,19 @@ class PurchaseService {
         verifiedAt: now,
         verificationLogs: [...order.verificationLogs, log],
       );
-      await updateOrder(uid: uid, purchase: next);
-      updatedCount++;
+      try {
+        await updateOrder(uid: uid, purchase: next, previous: order);
+        updatedCount++;
+      } on StateError catch (error) {
+        skipped.add(
+          BatchUpdateSkip(
+            orderId: order.id ?? '-',
+            planName: order.planName,
+            userId: uid,
+            reason: error.message.toString(),
+          ),
+        );
+      }
     }
     return BatchUpdateReport(
       selectedCount: purchases.length,

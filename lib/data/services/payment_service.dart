@@ -96,7 +96,10 @@ class PaymentService {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null ||
         !uri.isScheme('https') ||
-        uri.host.toLowerCase() != 'buy.stripe.com') {
+        uri.host.toLowerCase() != 'buy.stripe.com' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.path.isEmpty) {
       throw StateError('payment-link-invalid');
     }
     if (clientReferenceId == null) return uri;

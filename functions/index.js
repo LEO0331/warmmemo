@@ -1,22 +1,15 @@
 const functions = require('firebase-functions/v1');
 const express = require('express');
 const cors = require('cors');
-const Stripe = require('stripe');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 
 initializeApp();
 
-const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-
-const stripe = stripeSecretKey
-  ? new Stripe(stripeSecretKey, { apiVersion: '2024-08-31' })
-  : null;
-
 const stripePlans = new Map([
   [120000, { code: 'city', description: 'WarmMemo - 城市極簡告別' }],
-  [150000, { code: 'family', description: 'WarmMemo - 家庭溫馨告別' }],
-  [220000, { code: 'nature', description: 'WarmMemo - 自然環保告別' }],
+  [150000, { code: 'nature', description: 'WarmMemo - 自然環保告別' }],
+  [220000, { code: 'family', description: 'WarmMemo - 家庭溫馨告別' }],
 ]);
 
 const app = express();
@@ -27,8 +20,10 @@ app.post('/', async (req, res) => {
   try {
     const identity = await _ensureAuthorized(req);
     const payload = _validatePayload(req.body, identity);
-    const invoice = await _createStripeInvoice(payload);
-    return res.status(200).json(invoice);
+    // Legacy amount-only invoice requests cannot distinguish the two 150,000
+    // plans or bind a payment to an authoritative order. Keep this route closed.
+    void payload;
+    return res.status(503).json({ error: 'Invoice checkout is disabled; use hosted Payment Links.' });
   } catch (err) {
     console.error('createInvoice', err);
     return res.status(err.statusCode ?? 400).json({ error: err.message });
@@ -37,7 +32,6 @@ app.post('/', async (req, res) => {
 
 exports.createInvoice = functions
   .region('asia-east1')
-  .runWith({ secrets: ['STRIPE_SECRET_KEY'] })
   .https.onRequest(app);
 
 async function _ensureAuthorized(req) {
@@ -97,52 +91,3 @@ function _validatePayload(body, identity) {
   };
 }
 
-async function _createStripeInvoice({
-  email,
-  name,
-  amountCents,
-  description,
-  planCode,
-  firebaseUid,
-  currency,
-}) {
-  if (!stripe) {
-    const error = new Error('Stripe secret key is not configured.');
-    error.statusCode = 500;
-    throw error;
-  }
-  const customer = await stripe.customers.create({
-    email,
-    name,
-    description: `WarmMemo client (${email})`,
-  });
-
-  await stripe.invoiceItems.create({
-    customer: customer.id,
-    unit_amount: amountCents,
-    currency,
-    quantity: 1,
-    description,
-  });
-
-  const invoice = await stripe.invoices.create({
-    customer: customer.id,
-    collection_method: 'send_invoice',
-    auto_advance: false,
-    description,
-    metadata: {
-      firebase_uid: firebaseUid,
-      plan_code: planCode,
-      user_email: email,
-    },
-  });
-
-  const finalized = await stripe.invoices.finalizeInvoice(invoice.id);
-
-  const url = finalized.hosted_invoice_url || finalized.invoice_pdf;
-  return {
-    provider: 'stripe',
-    invoiceId: finalized.id,
-    checkoutUrl: url,
-  };
-}

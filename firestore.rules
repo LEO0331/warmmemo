@@ -182,17 +182,30 @@ service cloud.firestore {
         || (fromPayment in ['failed', 'cancelled', 'expired'] && toPayment == 'checkout_created');
     }
 
-    function completeRequiresPaid() {
+    // The current product has three canonical milestones. Legacy completed
+    // documents remain readable and may receive schema-only backfill.
+    function deliveredAt(schedule, index) {
+      return schedule.size() > index
+        && schedule[index] is map
+        && schedule[index].get('code', '') == 'delivered'
+        && schedule[index].get('status', '') == 'done';
+    }
+
+    function completeRequiresPaidAndDelivered() {
+      let schedule = request.resource.data.get('deliverySchedule', []);
       return request.resource.data.get('status', null) != 'complete'
-        || request.resource.data.get('paymentStatus', null) == 'paid';
+        || (request.resource.data.get('paymentStatus', null) == 'paid'
+          && schedule is list && schedule.size() <= 3
+          && (deliveredAt(schedule, 0) || deliveredAt(schedule, 1) || deliveredAt(schedule, 2)));
     }
 
     function adminOrderUpdateValid() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return isAdmin() && orderSchemaValid()
+        && request.resource.data.get('userId', null) == resource.data.get('userId', null)
         && (
           changed.hasOnly(['schemaVersion', 'priceAmount'])
-          || (caseTransitionValid() && paymentTransitionValid() && completeRequiresPaid())
+          || (caseTransitionValid() && paymentTransitionValid() && completeRequiresPaidAndDelivered())
         );
     }
 
@@ -202,20 +215,65 @@ service cloud.firestore {
           'role',
           'tokenBalance',
           'tokenGrantedAt',
-          'tokenUpdatedAt'
+          'tokenUpdatedAt',
+          'tokenOperationId'
         ]);
     }
 
+    function validTokenOperationId(id) {
+      return id is string && id.matches('^[A-Za-z0-9_-]{1,200}$');
+    }
+
+    function tokenLogPath(userId, id) {
+      return /databases/$(database)/documents/users/$(userId)/tokenLogs/$(id);
+    }
+
     function ownerTokenConsumeUpdate(userId) {
+      let id = request.resource.data.get('tokenOperationId', 'invalid');
+      let path = tokenLogPath(userId, id);
       return isOwner(userId)
+        && request.resource.data.keys().hasAll(['tokenOperationId'])
+        && validTokenOperationId(id)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'tokenBalance',
-          'tokenUpdatedAt'
+          'tokenBalance', 'tokenUpdatedAt', 'tokenOperationId'
         ])
         && request.resource.data.tokenBalance is int
         && resource.data.tokenBalance is int
         && request.resource.data.tokenBalance == resource.data.tokenBalance - 1
-        && request.resource.data.tokenBalance >= 0;
+        && request.resource.data.tokenBalance >= 0
+        && request.resource.data.tokenUpdatedAt == request.time
+        && !exists(path)
+        && existsAfter(path)
+        && getAfter(path).data.operationId == id
+        && getAfter(path).data.balanceBefore == resource.data.tokenBalance
+        && getAfter(path).data.balanceAfter == request.resource.data.tokenBalance
+        && getAfter(path).data.cost == 1;
+    }
+
+    function ownerTokenLogCreate(userId, logId) {
+      let log = request.resource.data;
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      return isOwner(userId)
+        && validTokenOperationId(logId)
+        && log.keys().hasOnly([
+          'operationId', 'type', 'service', 'title', 'cost',
+          'balanceBefore', 'balanceAfter', 'note', 'createdAt'
+        ])
+        && log.operationId == logId
+        && log.type == 'consume' && log.cost == 1
+        && log.service in [
+          'memorialPreview', 'memorialExportPdf', 'memorialExportImage',
+          'obituaryGenerate', 'obituaryRewrite', 'obituaryExportPdf',
+          'obituaryExportImage'
+        ]
+        && log.title is string && log.title.size() <= 100
+        && (log.get('note', null) == null || (log.note is string && log.note.size() <= 1000))
+        && log.createdAt == request.time
+        && log.balanceBefore is int && log.balanceAfter is int
+        && log.balanceBefore == get(userPath).data.tokenBalance
+        && log.balanceAfter == log.balanceBefore - 1 && log.balanceAfter >= 0
+        && getAfter(userPath).data.tokenBalance == log.balanceAfter
+        && getAfter(userPath).data.tokenOperationId == logId;
     }
 
     function ownerTokenBootstrapUpdate(userId) {
@@ -299,7 +357,8 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId)
         && request.resource.data.role == 'user'
-        && request.resource.data.tokenBalance == 5;
+        && request.resource.data.tokenBalance == 5
+        && !request.resource.data.keys().hasAny(['tokenOperationId']);
       allow update: if ownerUserSafeUpdate(userId)
         || ownerTokenBootstrapUpdate(userId)
         || ownerTokenConsumeUpdate(userId)
@@ -325,10 +384,7 @@ service cloud.firestore {
 
       match /tokenLogs/{logId} {
         allow read: if isOwner(userId) || isAdmin();
-        allow create: if (isOwner(userId)
-            && request.resource.data.type == 'consume'
-            && request.resource.data.cost == 1)
-          || isAdmin();
+        allow create: if ownerTokenLogCreate(userId, logId) || isAdmin();
         allow update, delete: if isAdmin();
       }
 

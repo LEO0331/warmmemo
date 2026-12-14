@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/widgets/app_feedback.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/utils/app_error_info.dart';
 import '../../data/firebase/auth_service.dart';
-import '../../data/models/purchase.dart';
+import '../../data/models/order_contract.dart';
 import '../../data/services/payment_service.dart';
 import '../../data/services/purchase_service.dart';
 
@@ -34,9 +35,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
   String? _lastRequestId;
   String? _lastErrorDetail;
   String? _expectedPaymentLinkKey;
-  Purchase? _createdOrder;
+  String? _attemptId;
+  String? _attemptOwner;
 
   Future<void> _submitOrder() async {
+    if (_submitting) return;
     final uid = AuthService.instance.currentUser?.uid;
     final email = AuthService.instance.currentUser?.email;
     if (uid == null) {
@@ -54,34 +57,42 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
     setState(() => _submitting = true);
     try {
-      final amount = _parseAmount(widget.priceLabel);
+      final plan = CheckoutPlan.resolve(widget.planName, widget.priceLabel);
+      final amount = plan.amountTwd;
       _expectedPaymentLinkKey = PaymentService.instance
           .missingHostedLinkKeyForAmount(amount);
-      // Validate configuration before creating an order. The stable Firestore
-      // order ID is added after creation for Stripe Dashboard reconciliation.
       PaymentService.instance.hostedCheckoutUriForAmount(amount);
-      final purchase = Purchase(
-        planName: widget.planName,
-        priceLabel: widget.priceLabel,
-        priceAmount: amount,
-        status: 'pending',
-        paymentProvider: PaymentProvider.stripe.name,
-        paymentStatus: 'awaiting_checkout',
-        paymentCurrency: 'twd',
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'checkoutAttempt:$uid:${plan.name}';
+      if (_attemptOwner != uid) {
+        _attemptOwner = uid;
+        _attemptId = null;
+      }
+      await prefs.reload();
+      final saved = prefs.getString(key);
+      final attempt = _attemptId ??
+          (saved != null && validOperationId(saved) ? saved : null) ??
+          PurchaseService.instance.newCheckoutAttemptId(uid);
+      _attemptId = attempt;
+      if (!await prefs.setString(key, attempt)) {
+        throw StateError('checkout-attempt-storage-failed');
+      }
+      if (AuthService.instance.currentUser?.uid != uid) {
+        throw StateError('checkout-session-changed');
+      }
+      final created = await PurchaseService.instance.createOrRecoverCheckout(
+        uid: uid,
+        plan: plan,
+        attemptId: attempt,
       );
-      Purchase created;
-      if (_createdOrder == null) {
-        created = await PurchaseService.instance.createOrder(
-          uid: uid,
-          purchase: purchase,
-        );
-      } else {
-        created = _createdOrder!;
+      if (created.paymentStatus == 'paid' || created.status == 'complete') {
+        if (!await prefs.remove(key)) {
+          throw StateError('checkout-attempt-storage-failed');
+        }
+        _attemptId = null;
+        throw StateError('checkout-attempt-already-completed');
       }
-      final orderReference = created.id;
-      if (orderReference == null || orderReference.isEmpty) {
-        throw StateError('payment-order-reference-missing');
-      }
+      final orderReference = attempt;
       final hostedUri = PaymentService.instance.hostedCheckoutUriForAmount(
         amount,
         clientReferenceId: orderReference,
@@ -102,6 +113,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         uid: uid,
         purchase: checkoutOrder,
       );
+      if (AuthService.instance.currentUser?.uid != uid || !mounted) return;
       final opened = await _openCheckoutUri(
         hostedUri,
         preferSameTabOnWeb: true,
@@ -112,10 +124,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
           message: '付款頁未成功開啟，請檢查 Payment Link 是否可公開使用。',
           tone: FeedbackTone.error,
         );
+        return;
       }
+      // Keep the pending attempt across navigation and uncertain outcomes.
+      // A completed/paid order is explicitly retired on the next attempt.
       if (!mounted) return;
       setState(() {
-        _createdOrder = checkoutOrder;
         _lastInvoiceId = payment.invoiceId;
         _lastCheckoutUrl = payment.checkoutUrl;
         _lastPaymentProvider = payment.provider.name;
@@ -148,15 +162,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
-  }
-
-  int _parseAmount(String value) {
-    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
-    final parsed = int.tryParse(digits);
-    if (parsed == null || parsed <= 0) {
-      throw StateError('無法解析方案金額：$value');
-    }
-    return parsed;
   }
 
   Future<bool> _openCheckoutUri(Uri uri, {bool preferSameTabOnWeb = true}) {

@@ -63,7 +63,7 @@ flowchart TB
   functions --> stripe[Stripe API]
 ```
 
-The standard GitHub Pages deployment uses Stripe Payment Links directly. Cloud Functions are optional and are not required for the free-tier checkout flow.
+The standard GitHub Pages deployment uses Stripe Payment Links directly. The legacy Cloud Functions invoice route is disabled pending an authoritative order and idempotency contract. It is not required for the free-tier checkout flow.
 
 ## Getting Started
 
@@ -91,7 +91,7 @@ Configure payment, authentication, and public-link behavior with Dart defines or
 
 ### Free-tier payment mode
 
-The GitHub Pages deployment uses Stripe-hosted Payment Links and does not require Cloud Functions. Each checkout appends the Firestore order ID as Stripe's `client_reference_id`, allowing an administrator to match the Stripe Dashboard payment to the order before manually setting `paymentStatus=paid`.
+The GitHub Pages deployment uses Stripe-hosted Payment Links and does not require Cloud Functions. See [business integrity contracts](docs/business-integrity.md) for pending checkout recovery, transactional administrative edits, wallet replay protection and the coordinated Firestore rules rollout. Each checkout appends the Firestore order ID as Stripe's `client_reference_id`, allowing an administrator to match the Stripe Dashboard payment to the order before manually setting `paymentStatus=paid`.
 
 LINE Pay is not shown in the application because its request-and-confirm protocol requires an executable backend. Do not expose the experimental `server/` reservation endpoint as a complete payment flow without adding the confirmation call and authoritative status reconciliation.
 

@@ -129,7 +129,7 @@ test('Firebase v7 entrypoint loads and preserves invoice authentication and vali
     [{ name: 'Test', amountCents: 1, provider: 'stripe' }, 400, 'Unsupported payment amount.'],
     [{ name: 'Test', amountCents: 120000, provider: 'linepay' }, 400, 'Unsupported payment provider.'],
     [{ name: 'Test', amountCents: 120000, provider: 'stripe', currency: 'usd' }, 400, 'Unsupported payment currency.'],
-    [{ name: 'Test', amountCents: 120000, provider: 'stripe' }, 500, 'Stripe secret key is not configured.'],
+    [{ name: 'Test', amountCents: 120000, provider: 'stripe' }, 503, 'Invoice checkout is disabled; use hosted Payment Links.'],
   ]) {
     const response = await fetch(url, {
       method: 'POST',

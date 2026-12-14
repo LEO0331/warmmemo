@@ -60,20 +60,27 @@ class OrderRepository {
     }
   }
 
-  Future<void> updateOrderOptimistic({
+  Future<Purchase> updateOrderOptimistic({
     required String uid,
     required Purchase previous,
     required Purchase next,
-  }) => _updateOptimistic(
-    uid: uid,
-    previous: previous,
-    next: next,
-    save: () => _service.updateOrder(
+  }) async {
+    var committed = next;
+    await _updateOptimistic(
       uid: uid,
-      purchase: next,
-      mutationId: _mutationId(uid, next.id),
-    ),
-  );
+      previous: previous,
+      next: next,
+      save: () async {
+        committed = await _service.updateOrder(
+          uid: uid,
+          purchase: next,
+          previous: previous,
+          mutationId: _mutationId(uid, next.id),
+        );
+      },
+    );
+    return committed;
+  }
 
   Future<void> updateProposalOptimistic({
     required String uid,

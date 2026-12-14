@@ -6,6 +6,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../../data/firebase/auth_service.dart';
 import '../../data/models/draft_models.dart';
 import '../../data/models/purchase.dart';
+import '../../data/models/order_contract.dart';
 import '../../data/repositories/notification_repository.dart';
 import '../../data/repositories/order_repository.dart';
 import 'controllers/notification_action_controller.dart';
@@ -35,8 +36,8 @@ class PackagesTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _PackageCard(
-                  name: '城市極簡告別',
-                  price: 'NT\$ 120,000',
+                  name: CheckoutPlan.city.label,
+                  price: CheckoutPlan.city.priceLabel,
                   target: '適合希望儀式簡單、在殯儀館或小型會館完成告別的家庭，重視流程順暢與清楚說明。',
                   items: const [
                     '24 小時遺體接運一次（市區內）',
@@ -50,8 +51,8 @@ class PackagesTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _PackageCard(
-                  name: '家庭溫馨告別',
-                  price: 'NT\$ 220,000',
+                  name: CheckoutPlan.family.label,
+                  price: CheckoutPlan.family.priceLabel,
                   target: '適合希望有多一點停留與親友告別時間的家庭，重視場地氛圍與紀念感。',
                   items: const [
                     '上述「城市極簡告別」全部內容',
@@ -64,8 +65,8 @@ class PackagesTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _PackageCard(
-                  name: '自然環保告別（樹葬／海葬）',
-                  price: 'NT\$ 150,000（不含政府規費）',
+                  name: CheckoutPlan.nature.label,
+                  price: CheckoutPlan.nature.priceLabel,
                   target: '適合希望以環保、低碳方式完成身後安排的人，著重在理念與家人溝通。',
                   items: const [
                     '遺體接運與冰存（天數依合作場地規定）',
@@ -76,11 +77,11 @@ class PackagesTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const _PackageCard(
-                  name: 'QR 紀念碑 / 數位追思牌',
-                  price: 'NT\$ 150,000',
+                _PackageCard(
+                  name: CheckoutPlan.memorial.label,
+                  price: CheckoutPlan.memorial.priceLabel,
                   target: '把現有墓碑、銅牌或家族追思空間延伸成可掃描的數位紀念入口，先完成紀念頁與 QR，再交由碑商製作。',
-                  items: [
+                  items: const [
                     '建立公開紀念頁網址與專屬 QR Code',
                     '可下載 QR 圖交給碑商印製、蝕刻或雕刻',
                     '支援生平摘要、人生亮點與給後人的話',
