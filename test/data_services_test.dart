@@ -15,6 +15,7 @@ import 'package:warmmemo/data/services/notification_service.dart';
 import 'package:warmmemo/data/services/payment_service.dart';
 import 'package:warmmemo/data/legacy/legacy_payment_service.dart';
 import 'package:warmmemo/data/services/purchase_service.dart';
+import 'package:warmmemo/domain/order_workflow.dart';
 import 'package:warmmemo/data/services/reminder_service.dart';
 import 'package:warmmemo/data/services/token_wallet_service.dart';
 import 'package:warmmemo/data/services/user_profile_service.dart';
@@ -23,7 +24,7 @@ import 'package:warmmemo/data/services/user_role_service.dart';
 void main() {
   group('PaymentService', () {
     test('maps missing key names by amount', () {
-      final service = LegacyPaymentService();
+      final service = PaymentService();
       expect(
         service.missingHostedLinkKeyForAmount(120000),
         'STRIPE_PAYMENT_LINK_120000',

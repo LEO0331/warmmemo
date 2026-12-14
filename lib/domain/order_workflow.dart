@@ -2,10 +2,10 @@ import '../data/models/order_contract.dart';
 import '../data/models/purchase.dart';
 
 class OrderWorkflow {
-  static final List<String> caseStatuses = List.unmodifiable(
+  static final List<String> caseStatuses = List<String>.unmodifiable(
     CaseStatus.values.map((value) => value.name),
   );
-  static final List<String> paymentStatuses = List.unmodifiable(
+  static final List<String> paymentStatuses = List<String>.unmodifiable(
     OrderPaymentStatus.values.map((value) => value.wire),
   );
 

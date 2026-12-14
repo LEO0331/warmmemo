@@ -250,3 +250,7 @@ Files changed:
 ## 2026-12-14 — PR A business integrity
 
 Implemented typed checkout catalog and workflow transitions, persisted checkout attempt IDs, transactional order patches, wallet replay IDs and paired Firestore ledger rules. Optional invoice route fails closed. Added regression tests and rollout instructions in docs/business-integrity.md. CI and emulator verification pending; production client/rules must be coordinated. No production rules or functions deployed.
+
+## 2026-12-14 — PR B static architecture
+
+PR A merged at 6146deac; CI 49194417112 passed. PR B extracts the pure order workflow, isolates legacy payment calls, removes the unused optimistic wrapper/Stripe SDK, adds scoped strict Dart analysis, AST dependency/codemod checks, formatting non-regression and typed backend request checks. New CI execution is pending; no SDK/emulator or production access in this session. Existing rules rollout remains separate. See docs/static-architecture.md.

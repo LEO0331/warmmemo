@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -22,7 +25,10 @@ jobs:
         run: |
           npm ci --prefix server --ignore-scripts
           npm ci --prefix functions --ignore-scripts
-          node --test tools/node_security.test.cjs
+          npm ci --prefix tooling/static --ignore-scripts
+          node tools/check_node_static.mjs
+          npm run check --prefix tooling/static
+          node --test tools/node_security.test.cjs tools/payment_payload.test.cjs tools/check_dart_format.test.mjs
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -39,6 +45,14 @@ jobs:
 
       - name: Analyze
         run: flutter analyze
+
+      - name: Check Dart architecture and public declaration inventory
+        run: dart run tools/check_dart_architecture.dart
+
+      - name: Check Dart formatting non-regression
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: node tools/check_dart_format.mjs "$BASE_SHA"
 
       - name: Test coverage checker
         run: node --test tools/check_flutter_coverage.test.mjs

@@ -4,6 +4,7 @@ import cors from 'cors';
 import crypto from 'crypto';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { experimentalLinePayEnabled, validateLinePayPayload } from './payment_payload.js';
 
 // Initialize Firebase Admin if credentials are available
 let firebaseAdminReady = false;
@@ -38,7 +39,7 @@ app.get('/health', (_req, res) => {
 
 // Auth middleware (Firebase ID token)
 async function ensureAuthorized(req, res, next) {
-  const allowInsecure = String(process.env.ALLOW_INSECURE_LOCAL || '').toLowerCase() === 'true';
+  const allowInsecure = process.env.NODE_ENV !== 'production' && String(process.env.ALLOW_INSECURE_LOCAL || '').toLowerCase() === 'true';
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
     if (allowInsecure) return next();
@@ -58,10 +59,9 @@ async function ensureAuthorized(req, res, next) {
   try {
     await getAuth().verifyIdToken(token);
     return next();
-  } catch (err) {
+  } catch (_) {
     return res.status(401).json({
       error: 'Invalid authorization token.',
-      detail: String(err?.message || err),
     });
   }
 }
@@ -88,23 +88,15 @@ function linePayHeaders(requestUri, bodyObj) {
   };
 }
 
-// Amount allowlist (optional hardening)
-const ALLOWED_AMOUNTS = new Set([120000, 150000, 220000]);
-
 // Request payment (Sandbox)
 app.post('/api/payments/line/request', ensureAuthorized, async (req, res) => {
   try {
-    const { amount, currency = 'TWD', orderId, description } = req.body ?? {};
-    if (amount == null || !orderId || !description) {
-      return res.status(400).json({ error: 'Missing amount/orderId/description.' });
+    const payload = validateLinePayPayload(req.body);
+    if (!payload.ok) return res.status(400).json({ error: payload.error });
+    if (!experimentalLinePayEnabled(process.env.NODE_ENV, process.env.WARMEMO_ENABLE_EXPERIMENTAL_LINEPAY)) {
+      return res.status(503).json({ error: 'Experimental LINE Pay checkout is disabled.' });
     }
-    const amt = Number(amount);
-    if (!Number.isFinite(amt) || amt <= 0) {
-      return res.status(400).json({ error: 'Invalid amount.' });
-    }
-    if (ALLOWED_AMOUNTS.size && !ALLOWED_AMOUNTS.has(amt)) {
-      return res.status(400).json({ error: 'Amount not allowed.' });
-    }
+    const { amount: amt, currency, orderId, description } = payload;
     if (!linePay.channelId || !linePay.channelSecret) {
       return res.status(500).json({ error: 'LINE Pay config missing.' });
     }
@@ -115,14 +107,14 @@ app.post('/api/payments/line/request', ensureAuthorized, async (req, res) => {
     const requestUri = '/v3/payments/request';
     const body = {
       amount: amt,
-      currency: String(currency).toUpperCase(),
-      orderId: String(orderId),
+      currency,
+      orderId,
       packages: [
         {
           id: 'warmmemo_pkg',
           amount: amt,
           products: [
-            { name: String(description).slice(0, 80), quantity: 1, price: amt },
+            { name: description, quantity: 1, price: amt },
           ],
         },
       ],
@@ -154,9 +146,8 @@ app.post('/api/payments/line/request', ensureAuthorized, async (req, res) => {
       invoiceId: transactionId,
       checkoutUrl,
     });
-  } catch (err) {
-    console.error('line.request', err);
-    return res.status(500).json({ error: String(err?.message || err) });
+  } catch (_) {
+    return res.status(500).json({ error: 'LINE Pay request failed.' });
   }
 });
 

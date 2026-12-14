@@ -8,6 +8,10 @@
 - Retained the optional `glob`/`minimatch` chain based on the previous applicability review; current alert status cannot be read through GitHub MCP. No alerts dismissed. Static lockfile comparison passed; existing CI must verify clean installs, backend tests, Flutter analysis and coverage.
 
 
+## 2026-12-14 — 靜態分析與模組邊界（PR B）
+
+- PR A 已合併，CI 通過。PR B 新增嚴格領域分析、AST 相依檢查、格式非退化檢查與後端輸入驗證；付款實驗功能與正式結帳分離。待新版 CI 驗證。[架構檢查說明](static-architecture.md)
+
 ## 2026-12-14 — 商業流程一致性（PR A）
 
 - 方案型別與金額契約、結帳重試識別碼、訂單交易式更新、點數扣除與帳本一致性。待 CI 與 Emulator 驗證；正式規則需與新版前端協調發布。[契約及發布說明](business-integrity.md)

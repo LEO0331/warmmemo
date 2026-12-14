@@ -16,6 +16,9 @@ Use the lightest verification that still proves the change.
 ## Common commands
 
 - Analyze: `flutter analyze`
+- Architecture: `dart run tools/check_dart_architecture.dart`
+- Format: `dart format <changed Dart files>`; CI rejects newly unformatted files against the base.
+- Backend boundaries: `npm ci --prefix tooling/static --ignore-scripts && npm run check --prefix tooling/static`, `node --test tools/payment_payload.test.cjs`. See [static architecture](../static-architecture.md).
 - Full tests: `flutter test`
 - Single test file: `flutter test test/<file>.dart`
 - Patrol smoke: `patrol test -t patrol_test/app_smoke_test.dart -d chrome`
