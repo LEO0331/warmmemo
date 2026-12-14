@@ -41,7 +41,7 @@ void main() {
     );
   });
 
-  test('localized publication disclosure and memory prompts remain consistent', () {
+  test('localized consent and memory prompts agree', () {
     final zh = MeaningMemoryCopy.forLanguageCode('ZH');
     final en = MeaningMemoryCopy.forLocale(const Locale('en'));
     expect(zh.publicDisclosure, contains('勾選'));
