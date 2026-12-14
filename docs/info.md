@@ -111,6 +111,7 @@ UI 字型策略：
 - Run `npm ci --prefix server --ignore-scripts`, `npm ci --prefix functions --ignore-scripts`, then `node --test tools/node_security.test.cjs`. CI runs these checks on Node.js 22; they exercise the patched dependency behavior (including compressed-body trailing bytes), both backend entrypoints, and authentication/validation without external payment calls. See `docs/progress.md` for the 2026-11-02 applicability assessment of deferred optional Firestore `glob`/`minimatch` findings.
 
 - CI workflow: `.github/workflows/ci.yml`
+  - Shared business contracts, bounded model exploration, targeted mutations and a dedicated Firestore Rules Emulator job; see [business verification](business-verification.md).
   - Uses Flutter 3.47.2 for reproducible analysis and tests. Revisit the pin when the app migrates its Material imports and localization delegates for Flutter 3.50.
   - `flutter analyze`, AST architecture checks, baseline-aware formatting, and strict JSDoc checking for the two backend payload validators.
   - `flutter test --coverage`, a 92% line coverage gate, and a 14-day LCOV artifact. [Coverage policy](ci-coverage-policy.md)

@@ -166,9 +166,10 @@ service cloud.firestore {
       let after = request.resource.data.get('status', null);
       let fromStatus = before == null ? 'pending' : before;
       let toStatus = after == null ? 'pending' : after;
-      return toStatus == fromStatus
-        || (fromStatus == 'pending' && toStatus == 'received')
-        || (fromStatus == 'received' && toStatus == 'complete');
+      return fromStatus in ['pending', 'received', 'complete']
+        && (toStatus == fromStatus
+          || (fromStatus == 'pending' && toStatus == 'received')
+          || (fromStatus == 'received' && toStatus == 'complete'));
     }
 
     function paymentTransitionValid() {
@@ -176,10 +177,11 @@ service cloud.firestore {
       let after = request.resource.data.get('paymentStatus', null);
       let fromPayment = before == null ? 'checkout_created' : before;
       let toPayment = after == null ? 'checkout_created' : after;
-      return toPayment == fromPayment
-        || (fromPayment == 'awaiting_checkout' && toPayment in ['checkout_created', 'cancelled', 'expired'])
-        || (fromPayment == 'checkout_created' && toPayment in ['paid', 'failed', 'cancelled', 'expired'])
-        || (fromPayment in ['failed', 'cancelled', 'expired'] && toPayment == 'checkout_created');
+      return fromPayment in ['awaiting_checkout', 'checkout_created', 'paid', 'failed', 'cancelled', 'expired']
+        && (toPayment == fromPayment
+          || (fromPayment == 'awaiting_checkout' && toPayment in ['checkout_created', 'cancelled', 'expired'])
+          || (fromPayment == 'checkout_created' && toPayment in ['paid', 'failed', 'cancelled', 'expired'])
+          || (fromPayment in ['failed', 'cancelled', 'expired'] && toPayment == 'checkout_created'));
     }
 
     // The current product has three canonical milestones. Legacy completed
@@ -261,7 +263,7 @@ service cloud.firestore {
         ])
         && log.operationId == logId
         && log.type == 'consume' && log.cost == 1
-        && log.service in [
+        && log.get('service', '') in [
           'memorialPreview', 'memorialExportPdf', 'memorialExportImage',
           'obituaryGenerate', 'obituaryRewrite', 'obituaryExportPdf',
           'obituaryExportImage'

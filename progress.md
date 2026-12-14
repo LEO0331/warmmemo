@@ -254,3 +254,7 @@ Implemented typed checkout catalog and workflow transitions, persisted checkout 
 ## 2026-12-14 — PR B static architecture
 
 PR A merged at 6146deac; CI 49194417112 passed. PR B extracts the pure order workflow, isolates legacy payment calls, removes the unused optimistic wrapper/Stripe SDK, adds scoped strict Dart analysis, AST dependency/codemod checks, formatting non-regression and typed backend request checks. New CI execution is pending; no SDK/emulator or production access in this session. Existing rules rollout remains separate. See docs/static-architecture.md.
+
+## 2026-12-14 — PR C business verification
+
+PR B merged at d048eaab; CI 49197096366 passed. Added shared independent business contracts, exact wire golden, deterministic financial/wallet properties, finite model exploration, six targeted mutations, mandatory demo Firestore Emulator verification and unknown-state rule alignment. CI/emulator execution pending; no production rules or data changed. See docs/business-verification.md.

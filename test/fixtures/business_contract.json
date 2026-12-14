@@ -1,0 +1,997 @@
+{
+  "schemaVersion": 1,
+  "catalog": [
+    [
+      "城市極簡告別",
+      120000,
+      "NT$ 120,000"
+    ],
+    [
+      "家庭溫馨告別",
+      220000,
+      "NT$ 220,000"
+    ],
+    [
+      "自然環保告別（樹葬／海葬）",
+      150000,
+      "NT$ 150,000（不含政府規費）"
+    ],
+    [
+      "QR 紀念碑 / 數位追思牌",
+      150000,
+      "NT$ 150,000"
+    ]
+  ],
+  "caseGraph": {
+    "pending": [
+      "pending",
+      "received"
+    ],
+    "received": [
+      "received",
+      "complete"
+    ],
+    "complete": [
+      "complete"
+    ]
+  },
+  "paymentGraph": {
+    "awaiting_checkout": [
+      "awaiting_checkout",
+      "checkout_created",
+      "cancelled",
+      "expired"
+    ],
+    "checkout_created": [
+      "checkout_created",
+      "paid",
+      "failed",
+      "cancelled",
+      "expired"
+    ],
+    "paid": [
+      "paid"
+    ],
+    "failed": [
+      "failed",
+      "checkout_created"
+    ],
+    "cancelled": [
+      "cancelled",
+      "checkout_created"
+    ],
+    "expired": [
+      "expired",
+      "checkout_created"
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "case-pending-pending",
+      "fromCase": "pending",
+      "toCase": "pending",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "case-pending-received",
+      "fromCase": "pending",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "case-pending-complete",
+      "fromCase": "pending",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-pending-unknown",
+      "fromCase": "pending",
+      "toCase": "unknown",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-received-pending",
+      "fromCase": "received",
+      "toCase": "pending",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-received-received",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "case-received-complete",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "case-received-unknown",
+      "fromCase": "received",
+      "toCase": "unknown",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-complete-pending",
+      "fromCase": "complete",
+      "toCase": "pending",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-complete-received",
+      "fromCase": "complete",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-complete-complete",
+      "fromCase": "complete",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "case-complete-unknown",
+      "fromCase": "complete",
+      "toCase": "unknown",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-unknown-pending",
+      "fromCase": "unknown",
+      "toCase": "pending",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-unknown-received",
+      "fromCase": "unknown",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-unknown-complete",
+      "fromCase": "unknown",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "case-unknown-unknown",
+      "fromCase": "unknown",
+      "toCase": "unknown",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "payment-awaiting_checkout-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-awaiting_checkout-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-awaiting_checkout-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-awaiting_checkout-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-awaiting_checkout-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-awaiting_checkout-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-awaiting_checkout-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "awaiting_checkout",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-checkout_created-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-checkout_created-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-checkout_created-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-checkout_created-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-checkout_created-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-checkout_created-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-checkout_created-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "checkout_created",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-paid-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-paid-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-paid-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-paid-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-paid-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-paid-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-paid-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "paid",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-failed-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-failed-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-failed-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-failed-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-failed-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-failed-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-failed-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "failed",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-cancelled-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-cancelled-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-cancelled-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-cancelled-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-cancelled-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-cancelled-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-cancelled-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "cancelled",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-expired-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-expired-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-expired-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-expired-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-expired-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-expired-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": true
+    },
+    {
+      "id": "payment-expired-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "expired",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-awaiting_checkout",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "awaiting_checkout",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-checkout_created",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-paid",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-failed",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "failed",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-cancelled",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "cancelled",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-expired",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "expired",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "payment-unknown-unknown",
+      "fromCase": "received",
+      "toCase": "received",
+      "fromPayment": "unknown",
+      "toPayment": "unknown",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "completion-paid-empty",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "completion-paid-pending",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "pending"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-paid-other",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "design_confirmed",
+          "label": "Design",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-paid-done",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "completion-paid-last",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "design_confirmed",
+          "label": "Design",
+          "status": "done"
+        },
+        {
+          "code": "in_production",
+          "label": "Production",
+          "status": "done"
+        },
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": true
+    },
+    {
+      "id": "completion-paid-oversized",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "paid",
+      "toPayment": "paid",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        },
+        {
+          "code": "extra0",
+          "label": "Extra",
+          "status": "done"
+        },
+        {
+          "code": "extra1",
+          "label": "Extra",
+          "status": "done"
+        },
+        {
+          "code": "extra2",
+          "label": "Extra",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-checkout_created-empty",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [],
+      "allowed": false
+    },
+    {
+      "id": "completion-checkout_created-pending",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "pending"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-checkout_created-other",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [
+        {
+          "code": "design_confirmed",
+          "label": "Design",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-checkout_created-done",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-checkout_created-last",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [
+        {
+          "code": "design_confirmed",
+          "label": "Design",
+          "status": "done"
+        },
+        {
+          "code": "in_production",
+          "label": "Production",
+          "status": "done"
+        },
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    },
+    {
+      "id": "completion-checkout_created-oversized",
+      "fromCase": "received",
+      "toCase": "complete",
+      "fromPayment": "checkout_created",
+      "toPayment": "checkout_created",
+      "schedule": [
+        {
+          "code": "delivered",
+          "label": "Delivered",
+          "status": "done"
+        },
+        {
+          "code": "extra0",
+          "label": "Extra",
+          "status": "done"
+        },
+        {
+          "code": "extra1",
+          "label": "Extra",
+          "status": "done"
+        },
+        {
+          "code": "extra2",
+          "label": "Extra",
+          "status": "done"
+        }
+      ],
+      "allowed": false
+    }
+  ],
+  "goldenCheckout": {
+    "schemaVersion": 2,
+    "planName": "城市極簡告別",
+    "priceLabel": "NT$ 120,000",
+    "priceAmount": 120000,
+    "status": "pending",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "userId": "customer-fixture",
+    "companyName": null,
+    "contactNumber": null,
+    "agentName": null,
+    "notes": null,
+    "paymentProvider": "stripe",
+    "paymentStatus": "awaiting_checkout",
+    "invoiceId": null,
+    "checkoutUrl": null,
+    "paymentCurrency": "twd",
+    "paidAt": null,
+    "paymentIntentId": null,
+    "verifiedBy": null,
+    "verifiedAt": null,
+    "verificationNote": null,
+    "verificationLogs": [],
+    "proposal": null,
+    "vendorAssignment": null,
+    "materialSelection": null,
+    "deliverySchedule": []
+  }
+}
