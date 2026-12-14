@@ -15,13 +15,28 @@ export function newFormattingDebt(current, base) {
   return [...current].filter(path => !base.has(path)).sort();
 }
 
-function check(cwd, paths) {
+export function check(cwd, paths, { historical = false, run = spawnSync } = {}) {
   if (!paths.length) return new Set();
-  const result = spawnSync('dart', [
+  const result = run('dart', [
     'format', '--output=none', '--set-exit-if-changed',
     '--language-version=3.11', '--summary=none', ...paths,
   ], { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-  if (result.error || ![0, 1].includes(result.status) || result.stderr.trim()) {
+  // The candidate must always parse. A broken historical base is not a
+  // formatter baseline: isolate its parse errors and require repaired files
+  // to be formatted. All other process failures remain fatal.
+  if (historical && !result.error && !result.signal &&
+      result.status !== 0 && result.stderr.includes('Could not format because the source could not be parsed:')) {
+    if (paths.length === 1) {
+      console.log('Historical syntax error; no formatting exemption: ' + paths[0]);
+      return new Set();
+    }
+    const middle = Math.floor(paths.length / 2);
+    return new Set([
+      ...check(cwd, paths.slice(0, middle), { historical, run }),
+      ...check(cwd, paths.slice(middle), { historical, run }),
+    ]);
+  }
+  if (result.error || result.signal || ![0, 1].includes(result.status) || result.stderr.trim()) {
     throw new Error('Dart formatter failed: ' + (result.stderr || result.error || result.status));
   }
   const changed = new Set(result.stdout.split(/\r?\n/).filter(line => line.startsWith('Changed ')).map(line => line.slice(8).replaceAll('\\', '/')));
@@ -44,8 +59,8 @@ function main() {
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, git('show', base + ':' + path));
     }
-    const prior = check(scratch, common);
     const current = check(process.cwd(), paths);
+    const prior = check(scratch, common, { historical: true });
     const introduced = newFormattingDebt(current, prior);
     console.log(`Dart formatting: ${current.size} files need formatting; ${introduced.length} new debt files.`);
     for (const path of current) console.log(`  ${prior.has(path) ? 'existing' : 'NEW'}: ${path}`);
