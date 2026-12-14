@@ -619,13 +619,19 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
     }
 
     try {
-      await Share.shareXFiles([
-        XFile.fromData(
-          bytes,
-          mimeType: 'image/png',
-          name: 'warmmemo_obituary.png',
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes,
+              mimeType: 'image/png',
+              name: 'warmmemo_obituary.png',
+            ),
+          ],
+          text: 'WarmMemo 訃聞圖片',
+          fileNameOverrides: const ['warmmemo_obituary.png'],
         ),
-      ], text: 'WarmMemo 訃聞圖片');
+      );
       _showMessage('圖片已準備好');
     } catch (error) {
       _showMessage(_friendlyErrorMessage(error, fallback: '分享圖片失敗，請稍後再試。'));
@@ -712,7 +718,9 @@ class _DigitalObituaryTabState extends State<DigitalObituaryTab> {
   Future<void> _shareObituaryLink() async {
     if (!await _confirmObituaryDisclosure() || !mounted) return;
     try {
-      await Share.share(_obituaryShareUrl, subject: 'WarmMemo 訃聞通知');
+      await SharePlus.instance.share(
+        ShareParams(text: _obituaryShareUrl, subject: 'WarmMemo 訃聞通知'),
+      );
     } catch (error) {
       _showMessage(_friendlyErrorMessage(error, fallback: '分享失敗，請稍後再試。'));
     }

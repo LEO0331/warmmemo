@@ -22,8 +22,10 @@ Future<void> downloadTextFile({
   final bytes = Uint8List.fromList(utf8.encode(normalized));
   final share =
       shareXFiles ??
-      (List<XFile> files) {
-        return Share.shareXFiles(files);
+      (List<XFile> files) async {
+        await SharePlus.instance.share(
+          ShareParams(files: files, fileNameOverrides: [safeFilename]),
+        );
       };
   final setClipboard =
       clipboardSetText ??
