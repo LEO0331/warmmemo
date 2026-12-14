@@ -68,6 +68,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         _attemptOwner = uid;
         _attemptId = null;
       }
+      await prefs.reload();
       final saved = prefs.getString(key);
       final attempt = _attemptId ??
           (saved != null && validOperationId(saved) ? saved : null) ??
@@ -85,7 +86,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
         attemptId: attempt,
       );
       if (created.paymentStatus == 'paid' || created.status == 'complete') {
-        await prefs.remove(key);
+        if (!await prefs.remove(key)) {
+          throw StateError('checkout-attempt-storage-failed');
+        }
         _attemptId = null;
         throw StateError('checkout-attempt-already-completed');
       }
@@ -121,6 +124,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           message: '付款頁未成功開啟，請檢查 Payment Link 是否可公開使用。',
           tone: FeedbackTone.error,
         );
+        return;
       }
       // Keep the pending attempt across navigation and uncertain outcomes.
       // A completed/paid order is explicitly retired on the next attempt.

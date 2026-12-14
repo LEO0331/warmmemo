@@ -620,20 +620,35 @@ class _AdminDashboardState extends State<AdminDashboard> {
                               ),
                             );
                         if (updated != null && updated.userId != null) {
-                          await OrderRepository.instance.updateOrderOptimistic(
-                            uid: updated.userId!,
-                            previous: o,
-                            next: updated,
-                          );
-                          setState(() {
-                            final idx = _allOrders.indexWhere(
-                              (p) => p.id == updated.id,
+                          try {
+                            final committed = await OrderRepository.instance
+                                .updateOrderOptimistic(
+                                  uid: updated.userId!,
+                                  previous: o,
+                                  next: updated,
+                                );
+                            if (!mounted) return;
+                            setState(() {
+                              final idx = _allOrders.indexWhere(
+                                (p) => p.docPath == committed.docPath,
+                              );
+                              if (idx != -1) {
+                                _allOrders[idx] = committed;
+                                _markOrdersChanged();
+                              }
+                            });
+                          } catch (error) {
+                            if (!mounted) return;
+                            final info = appErrorInfo(
+                              error,
+                              fallback: '更新失敗，請重新整理訂單後再試。',
                             );
-                            if (idx != -1) {
-                              _allOrders[idx] = updated;
-                              _markOrdersChanged();
-                            }
-                          });
+                            AppFeedback.show(
+                              this.context,
+                              message: info.message,
+                              tone: FeedbackTone.error,
+                            );
+                          }
                         }
                       },
                       child: const Text('編輯訂單'),

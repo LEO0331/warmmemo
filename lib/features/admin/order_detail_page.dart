@@ -758,7 +758,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   bool _isDeliveredMilestoneDone() {
     final delivered = _schedule.where((item) => item.code == 'delivered');
     if (delivered.isEmpty) return false;
-    return delivered.first.status == 'done';
+    return _schedule.length <= 3 && delivered.any((item) => item.status == 'done');
   }
 
   bool _previousMilestonesCompleted(int index) {

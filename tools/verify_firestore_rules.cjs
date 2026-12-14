@@ -7,7 +7,7 @@ const {
   assertSucceeds,
   initializeTestEnvironment,
 } = require('@firebase/rules-unit-testing');
-const { collection, doc, getDoc, getDocs, setDoc, updateDoc } = require('firebase/firestore');
+const { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
 
 const plans = [
   ['城市極簡告別', 120000, 'NT$ 120,000'],
@@ -158,4 +158,56 @@ test('public memorials support anonymous slug reads and administrator listing', 
   await assertFails(getDocs(collection(visitor, 'public_memorials')));
   await assertFails(getDocs(collection(owner, 'public_memorials')));
   await assertSucceeds(getDocs(collection(operator, 'public_memorials')));
+});
+
+test('completion requires paid and delivered in both order paths', async () => {
+  const owner = env.authenticatedContext(userId).firestore();
+  const operator = env.authenticatedContext('claim-operator', { admin: true }).firestore();
+  for (const path of ownerPaths) {
+    const id = 'completion-guard';
+    await assertSucceeds(setDoc(doc(owner, path, id), checkoutOrder()));
+    await assertSucceeds(updateDoc(doc(owner, path, id), checkoutUpdate(id)));
+    const ref = doc(operator, path, id);
+    await assertSucceeds(updateDoc(ref, { status: 'received', paymentStatus: 'paid' }));
+    await assertFails(updateDoc(ref, { status: 'complete' }));
+    await assertFails(updateDoc(ref, {
+      status: 'complete', deliverySchedule: [{ code: 'delivered', status: 'pending' }],
+    }));
+    await assertSucceeds(updateDoc(ref, {
+      status: 'complete', deliverySchedule: [{ code: 'delivered', status: 'done' }],
+    }));
+    await assertFails(updateDoc(ref, { deliverySchedule: [] }));
+    await assertFails(updateDoc(ref, { userId: 'another-customer' }));
+  }
+});
+
+test('wallet enforces atomic debit and matching unique ledger operation', async () => {
+  const uid = 'wallet-fixture';
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'users', uid), { role: 'user', tokenBalance: 2 });
+  });
+  const owner = env.authenticatedContext(uid).firestore();
+  const other = env.authenticatedContext('another-customer').firestore();
+  const user = doc(owner, 'users', uid);
+  function log(id, before, after) {
+    return { operationId: id, type: 'consume', service: 'memorialPreview',
+      title: 'Fixture', cost: 1, balanceBefore: before, balanceAfter: after,
+      note: null, createdAt: serverTimestamp() };
+  }
+  function debit(id, before, after, logAfter = after) {
+    const batch = writeBatch(owner);
+    batch.update(user, { tokenBalance: after, tokenOperationId: id, tokenUpdatedAt: serverTimestamp() });
+    batch.set(doc(owner, 'users', uid, 'tokenLogs', id), log(id, before, logAfter));
+    return batch.commit();
+  }
+  await assertFails(updateDoc(user, { tokenBalance: 1, tokenOperationId: 'alone', tokenUpdatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(owner, 'users', uid, 'tokenLogs', 'alone'), log('alone', 2, 1)));
+  await assertFails(debit('mismatch', 2, 1, 0));
+  await assertSucceeds(debit('first', 2, 1));
+  await assertFails(debit('first', 1, 0));
+  await assertFails(updateDoc(doc(owner, 'users', uid, 'tokenLogs', 'first'), { cost: 2 }));
+  await assertFails(getDoc(doc(other, 'users', uid, 'tokenLogs', 'first')));
+  await assertSucceeds(debit('second', 1, 0));
+  await assertFails(debit('third', 0, -1));
+  assert.equal((await getDoc(user)).data().tokenBalance, 0);
 });

@@ -406,6 +406,7 @@ class PurchaseService {
       final data = snapshot.data();
       if (data == null) throw StateError('order-not-found');
       final current = Purchase.fromMap(data, id: ref.id, docPath: ref.path);
+      if (current.userId != uid) throw StateError('order-owner-conflict');
       final uri = Uri.tryParse(purchase.checkoutUrl ?? '');
       if (current.status == 'complete' ||
           current.paymentStatus == 'paid' ||
@@ -418,6 +419,7 @@ class PurchaseService {
           uri.host != 'buy.stripe.com' ||
           uri.userInfo.isNotEmpty ||
           uri.hasPort ||
+          uri.path.isEmpty ||
           !OrderWorkflow.canChangePaymentStatus(
             from: current.paymentStatus ?? 'checkout_created',
             to: 'checkout_created',
@@ -451,24 +453,31 @@ class PurchaseService {
   // Compare the fields the editor actually changed against the fresh document.
   // A transaction retries on concurrent document writes; unrelated fields are
   // preserved and conflicting edits must be refreshed instead of overwritten.
-  Future<void> updateOrder({
+  Future<Purchase> updateOrder({
     required String uid,
     required Purchase purchase,
     Purchase? previous,
     String? mutationId,
   }) async {
-    if (purchase.id == null) return;
+    if (purchase.id == null) return purchase;
     final targetRef = _orderRef(uid, purchase);
-    await _firestore.runTransaction((tx) async {
+    return _firestore.runTransaction((tx) async {
       final snapshot = await tx.get(targetRef);
       final data = snapshot.data();
       if (data == null) throw StateError('order-not-found');
+      if (data['userId'] != null && data['userId'] != uid) {
+        throw StateError('order-owner-conflict');
+      }
       final current = Purchase.fromMap(
         data,
         id: targetRef.id,
         userId: uid,
         docPath: targetRef.path,
       );
+      if (previous != null && (previous.id != purchase.id ||
+          previous.userId != purchase.userId || previous.docPath != purchase.docPath)) {
+        throw StateError('order-edit-conflict');
+      }
       final before = (previous ?? current).toMap();
       final desired = purchase.toMap();
       final currentMap = current.toMap();
@@ -502,6 +511,12 @@ class PurchaseService {
         patch['clientUpdatedAt'] = DateTime.now().toIso8601String();
       }
       if (patch.isNotEmpty) tx.update(targetRef, patch);
+      return Purchase.fromMap(
+        {...currentMap, ...patch},
+        id: targetRef.id,
+        userId: uid,
+        docPath: targetRef.path,
+      );
     });
   }
 
