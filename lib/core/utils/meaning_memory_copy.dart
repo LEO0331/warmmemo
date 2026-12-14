@@ -30,8 +30,8 @@ class MeaningMemoryCopy {
       : 'There is no need to write perfectly. A few honest memories are enough.';
 
   String get publicDisclosure => isChinese
-      ? '公開紀念頁發布後，這些內容會一併顯示；若只想自己留存，可以先不發布。'
-      : 'After publishing the public memorial page, this content will be shown there too. If it is only for private keeping, leave the page unpublished.';
+      ? '只有您在發布時勾選的欄位才會公開；未勾選的內容僅供自己留存。'
+      : 'Only fields you select when publishing will be public. Unselected content remains private.';
 
   String get copyButton => isChinese ? '複製意義與回憶' : 'Copy Meaning & Memory';
 

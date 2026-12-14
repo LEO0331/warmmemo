@@ -266,3 +266,7 @@ PR C merged at 02efd713; CI 49200560381 passed. PR D adds serialized order mutat
 ## 2026-12-14 — PR E CI governance
 
 PR D #46 and corrective #47 merged before completion; #47 emulator passed 12/12, Flutter analysis passed, but formatter failed on invalid historical base. Main CI 49203607841 also failed formatting. PR E repairs historical formatter handling, preserves all existing gates, adds required-quality aggregation, release compilation, dependency non-regression and scheduled audit, and exact-SHA-approved Pages deployment with provenance smoke. Main is unprotected and no ruleset exists. New CI pending; owner must configure required check and coordinate rules/index rollout before approving a release. No production setting changed.
+
+## PR E — coverage regression correction
+
+CI 49208624253 passed Flutter tests, emulator, dependency audit and release compilation but failed the unchanged 92% line threshold: 3550/3957 (89.7144%). LCOV artifact 16715796586 identified 98 uncovered compliance-export lines. Added offline export artifact/content tests using a share-boundary callback, cache/proposal and superseded-read regressions, and corrected localized publication disclosure to match explicit consent. No coverage exclusion, threshold reduction, or production deployment. New CI required to confirm the improvement.

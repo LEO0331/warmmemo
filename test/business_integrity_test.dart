@@ -10,6 +10,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:warmmemo/core/export/compliance_exporter.dart';
 import 'package:warmmemo/data/firebase/draft_service.dart';
 import 'package:warmmemo/data/models/draft_models.dart';
+import 'package:warmmemo/data/models/admin_models.dart';
 import 'package:warmmemo/data/repositories/order_repository.dart';
 import 'package:warmmemo/data/models/order_contract.dart';
 import 'package:warmmemo/domain/order_workflow.dart';
@@ -379,6 +380,109 @@ void main() {
     });
   });
 
+  group('Compliance export contracts', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    final occurredAt = DateTime.utc(2026, 12, 14);
+    final metrics = DraftMetrics(totalUsers: 2, totalReads: 9, totalClicks: 4);
+    final events = [
+      NotificationEvent(
+        userId: 'fixture,one',
+        channel: 'email',
+        status: 'sent',
+        tone: '=1+1',
+        draftType: 'memorial',
+        occurredAt: occurredAt,
+      ),
+      NotificationEvent(
+        userId: 'fixture-two',
+        channel: 'line',
+        status: 'pending',
+        occurredAt: occurredAt,
+      ),
+    ];
+
+    test('history and draft export produces four offline files with safe CSV', () async {
+      final bundles = [
+        UserComplianceSnapshot(
+          userId: 'fixture,one',
+          memorialDraft: MemorialDraft(name: '王小明', willNote: 'not-exported'),
+          obituaryDraft: ObituaryDraft(deceasedName: '@fixture'),
+          stats: DraftStats(readCount: 9, clickCount: 4),
+          lastReminderAt: occurredAt,
+        ),
+        UserComplianceSnapshot(
+          userId: 'fixture-two',
+          stats: DraftStats(readCount: 0, clickCount: 0),
+        ),
+      ];
+      var shares = 0;
+      var networkCalls = 0;
+      await HttpOverrides.runZoned(
+        () => ComplianceExporter.exportHistoryWithDrafts(
+          events, metrics, bundles,
+          share: (files, text) async {
+            shares++;
+            expect(text, 'WarmMemo 歷史與合規紀錄');
+            expect(files.map((file) => file.name), [
+              'history.csv', 'history.pdf', 'compliance-drafts.csv', 'compliance-drafts.pdf',
+            ]);
+            expect(files.map((file) => file.mimeType), [
+              'text/csv', 'application/pdf', 'text/csv', 'application/pdf',
+            ]);
+            final history = utf8.decode(await files[0].readAsBytes());
+            expect(history, contains('活躍用戶,2\n總閱讀,9\n總點擊,4\n'));
+            expect(history, contains('userId,channel,status,tone,draftType,occurredAt\n'));
+            expect(history, contains('"fixture,one","email","sent","\'=1+1","memorial",${occurredAt.toIso8601String()}'));
+            expect(history, contains('"fixture-two","line","pending","","",${occurredAt.toIso8601String()}'));
+            final drafts = utf8.decode(await files[2].readAsBytes());
+            expect(drafts, contains('userId,memorialName,obituaryName,readCount,clickCount,lastReminderAt\n'));
+            expect(drafts, contains('"fixture,one","王小明","\'@fixture",9,4,${occurredAt.toIso8601String()}'));
+            expect(drafts, contains('"fixture-two","","",0,0,\n'));
+            expect(drafts, isNot(contains('not-exported')));
+            for (final index in [1, 3]) {
+              final bytes = await files[index].readAsBytes();
+              final pdf = latin1.decode(bytes);
+              expect(pdf, startsWith('%PDF-'));
+              expect(pdf, contains('%%EOF'));
+              expect(pdf, contains('/FontFile2'));
+              expect(bytes.length, greaterThan(1000));
+            }
+          },
+        ),
+        createHttpClient: (_) {
+          networkCalls++;
+          throw StateError('Unexpected export network access');
+        },
+      );
+      expect(shares, 1);
+      expect(networkCalls, 0);
+    });
+
+    test('empty history export retains headers and reports share failure', () async {
+      final failure = StateError('synthetic share failure');
+      await expectLater(
+        ComplianceExporter.exportHistory(
+          [],
+          DraftMetrics(totalUsers: 0, totalReads: 0, totalClicks: 0),
+          share: (files, text) async {
+            expect(text, 'WarmMemo 歷史紀錄');
+            expect(files.map((file) => file.name), [
+              'warmmemo_history.csv', 'warmmemo_history.pdf',
+            ]);
+            expect(
+              utf8.decode(await files[0].readAsBytes()),
+              'WarmMemo 歷史紀錄\n活躍用戶,0\n總閱讀,0\n總點擊,0\n\nuserId,channel,status,tone,draftType,occurredAt\n',
+            );
+            expect(latin1.decode(await files[1].readAsBytes()), startsWith('%PDF-'));
+            throw failure;
+          },
+        ),
+        throwsA(same(failure)),
+      );
+    });
+  });
+
   group('PR D runtime fault contracts', () {
     test('same-order writes serialize and failure does not overwrite the next mutation', () async {
       final db = FakeFirebaseFirestore();
@@ -418,6 +522,46 @@ void main() {
       repo.clearSession();
       service.read.complete([]);
       await failure;
+    });
+
+    test('proposal updates invalidate cached orders and preserve payment state', () async {
+      final db = FakeFirebaseFirestore();
+      final service = PurchaseService(firestore: db);
+      final repo = OrderRepository(service: service);
+      final original = await service.createOrRecoverCheckout(
+        uid: 'proposal-fixture', plan: CheckoutPlan.city, attemptId: 'order',
+      );
+      final first = await repo.fetchOrders('proposal-fixture');
+      expect(first.single.docPath, original.docPath);
+      expect((await repo.fetchOrders('proposal-fixture')).single.docPath, original.docPath);
+      await repo.updateProposalOptimistic(
+        uid: 'proposal-fixture', previous: original, next: original,
+      );
+      final reloaded = await repo.fetchOrders('proposal-fixture');
+      expect(reloaded.single.paymentStatus, original.paymentStatus);
+      expect(repo.runtimeCounts['mutation_committed'], 1);
+      expect((await repo.watchOrders('proposal-fixture').first).single.docPath, original.docPath);
+    });
+
+    test('read begun before a write cannot repopulate the cache', () async {
+      final db = FakeFirebaseFirestore();
+      final service = _DelayedReadService(db);
+      final repo = OrderRepository(service: service);
+      final original = await service.createOrRecoverCheckout(
+        uid: 'read-fixture', plan: CheckoutPlan.city, attemptId: 'order',
+      );
+      final pending = repo.fetchOrders('read-fixture');
+      final joined = repo.fetchOrders('read-fixture');
+      final firstFailure = expectLater(pending, throwsStateError);
+      final joinedFailure = expectLater(joined, throwsStateError);
+      final saved = await repo.updateOrderOptimistic(
+        uid: 'read-fixture', previous: original, next: original.copyWith(notes: 'new'),
+      );
+      expect(saved.notes, 'new');
+      service.read.complete([original]);
+      await firstFailure;
+      await joinedFailure;
+      expect(repo.runtimeCounts['read_superseded'], 1);
     });
 
     test('publication consent replaces fields, keeps private data, and removes prior slug', () async {

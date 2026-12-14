@@ -40,4 +40,35 @@ void main() {
       ],
     );
   });
+
+  test('localized publication disclosure and memory prompts remain consistent', () {
+    final zh = MeaningMemoryCopy.forLanguageCode('ZH');
+    final en = MeaningMemoryCopy.forLocale(const Locale('en'));
+    expect(zh.publicDisclosure, contains('勾選'));
+    expect(en.publicDisclosure, contains('Only fields you select'));
+    for (final copy in [zh, en]) {
+      expect(copy.introPrimary, isNotEmpty);
+      expect(copy.introSecondary, isNotEmpty);
+      expect(copy.helper, isNotEmpty);
+      expect(copy.copiedMessage, isNotEmpty);
+      expect(copy.noContentMessage, isNotEmpty);
+      expect(copy.storyHelper, isNotEmpty);
+      expect(copy.purposeHelper, isNotEmpty);
+      expect(copy.matteredToHelper, isNotEmpty);
+      expect(copy.memoriesHelper, isNotEmpty);
+      expect(copy.lifeStoryLabel, isNotEmpty);
+      expect(copy.purposeLabel, isNotEmpty);
+      expect(copy.matteredToLabel, isNotEmpty);
+      expect(copy.memoriesLabel, isNotEmpty);
+      expect(
+        copy.labeledSections(
+          lifeStory: '  ',
+          purpose: '\n',
+          matteredTo: ' ',
+          memories: '',
+        ),
+        isEmpty,
+      );
+    }
+  });
 }
