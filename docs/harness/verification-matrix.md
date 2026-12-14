@@ -40,3 +40,7 @@ If the same issue repeats, prefer:
 - a typed data contract
 
 Do not keep stacking warning text into `AGENTS.md`.
+
+## Business verification
+
+Order, wallet or Firestore rules changes require the shared contract and isolated emulator checks in [business verification](../business-verification.md). CI also runs bounded model exploration and targeted domain mutation verification. Report actual results; no production data or payment calls.

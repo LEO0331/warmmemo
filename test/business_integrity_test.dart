@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -9,6 +13,7 @@ import 'package:warmmemo/data/services/purchase_service.dart';
 import 'package:warmmemo/data/services/token_wallet_service.dart';
 import 'package:warmmemo/data/services/payment_service.dart';
 import 'package:warmmemo/core/utils/app_error_info.dart';
+import 'package:warmmemo/features/final_countdown/financial_footing_model.dart';
 
 void main() {
   test('catalog contains four distinct plans with canonical whole TWD prices', () {
@@ -178,5 +183,105 @@ void main() {
   test('conflicts and paid retries have safe operator messages', () {
     expect(appErrorInfo(StateError('order-edit-conflict'), fallback: 'fallback').code, 'order-edit-conflict');
     expect(appErrorInfo(StateError('checkout-attempt-already-completed'), fallback: 'fallback').message, contains('先前訂單'));
+  });
+
+  group('PR C contracts', () {
+    final contract = jsonDecode(
+      File('test/fixtures/business_contract.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+
+    test('catalog and full checkout wire golden are stable', () {
+      expect(
+        CheckoutPlan.values.map((p) => [p.label, p.amountTwd, p.priceLabel]).toList(),
+        contract['catalog'],
+      );
+      final golden = (contract['goldenCheckout'] as Map).cast<String, dynamic>();
+      final plan = CheckoutPlan.city;
+      final purchase = Purchase(
+        planName: plan.label, priceLabel: plan.priceLabel,
+        priceAmount: plan.amountTwd, status: 'pending',
+        paymentProvider: 'stripe', paymentStatus: 'awaiting_checkout',
+        paymentCurrency: 'twd', userId: 'customer-fixture',
+        createdAt: DateTime.utc(2026),
+      );
+      expect(purchase.toMap(), golden);
+      expect(Purchase.fromMap(golden).toMap(), golden);
+    });
+
+    test('shared workflow scenarios match independent expected decisions', () {
+      for (final entry in contract['scenarios'] as List) {
+        final s = (entry as Map).cast<String, dynamic>();
+        final previous = Purchase(
+          planName: 'fixture', priceLabel: 'fixture', priceAmount: 1,
+          status: s['fromCase'] as String,
+          paymentStatus: s['fromPayment'] as String,
+        );
+        final next = previous.copyWith(
+          status: s['toCase'] as String,
+          paymentStatus: s['toPayment'] as String,
+          deliverySchedule: (s['schedule'] as List)
+              .map((item) => DeliveryMilestone.fromMap((item as Map).cast<String, dynamic>()))
+              .toList(),
+        );
+        var allowed = true;
+        try {
+          OrderWorkflow.assertTransitionAllowed(previous: previous, next: next);
+        } on StateError {
+          allowed = false;
+        }
+        expect(allowed, s['allowed'], reason: s['id'] as String);
+      }
+    });
+
+    test('seeded financial properties and independent integer oracle', () {
+      final random = Random(20261214);
+      for (var i = 0; i < 500; i++) {
+        final cash = random.nextInt(10000000);
+        final investments = random.nextInt(10000000);
+        final other = random.nextInt(10000000);
+        final debt = random.nextInt(10000000);
+        final expenses = random.nextInt(1000000) + 1;
+        final target = random.nextInt(120);
+        FinancialFootingSnapshot snapshot(int liability, int monthly) =>
+            FinancialFootingSnapshot(
+              liquidCash: cash.toDouble(), investments: investments.toDouble(),
+              nonLiquidAssets: other.toDouble(), liabilities: liability.toDouble(),
+              monthlyEssentials: monthly.toDouble(), targetMonths: target.toDouble(),
+            );
+        final base = snapshot(debt, expenses);
+        expect(base.estimatedNetWorth, cash + investments + other - debt, reason: 'seed 20261214 case $i');
+        expect(base.cashBufferMonths, closeTo(cash / expenses, 1e-9));
+        expect(base.bufferStatus, cash >= expenses * target
+            ? FinancialBufferStatus.meetsTarget : FinancialBufferStatus.belowTarget);
+        expect(snapshot(debt + 1, expenses).estimatedNetWorth, lessThan(base.estimatedNetWorth!));
+        expect(snapshot(debt, expenses + 1).cashBufferMonths, lessThanOrEqualTo(base.cashBufferMonths!));
+      }
+    });
+
+    test('seeded wallet operation sequences agree with independent ledger model', () async {
+      final random = Random(20261214);
+      final db = FakeFirebaseFirestore();
+      final service = TokenWalletService(firestore: db);
+      final user = db.collection('users').doc('model-wallet');
+      await user.set({'tokenBalance': 8});
+      final seen = <String, AdvancedServiceType>{};
+      var balance = 8;
+      for (var i = 0; i < 100; i++) {
+        final id = 'op-${random.nextInt(16)}';
+        final type = AdvancedServiceType.values[random.nextInt(AdvancedServiceType.values.length)];
+        final prior = seen[id];
+        final expected = prior != null
+            ? prior == type
+            : balance > 0;
+        if (prior == null && balance > 0) {
+          seen[id] = type;
+          balance--;
+        }
+        final result = await service.consume(uid: user.id, type: type, operationId: id);
+        expect(result.ok, expected, reason: 'seed 20261214 action $i');
+        expect(await service.getBalance(user.id), balance);
+        expect((await user.collection('tokenLogs').get()).docs.length, seen.length);
+      }
+    });
   });
 }

@@ -7,14 +7,10 @@ const {
   assertSucceeds,
   initializeTestEnvironment,
 } = require('@firebase/rules-unit-testing');
-const { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
+const { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, serverTimestamp, runTransaction, deleteDoc } = require('firebase/firestore');
 
-const plans = [
-  ['城市極簡告別', 120000, 'NT$ 120,000'],
-  ['家庭溫馨告別', 220000, 'NT$ 220,000'],
-  ['自然環保告別（樹葬／海葬）', 150000, 'NT$ 150,000（不含政府規費）'],
-  ['QR 紀念碑 / 數位追思牌', 150000, 'NT$ 150,000'],
-];
+const contract = JSON.parse(readFileSync(join(__dirname, '..', 'test', 'fixtures', 'business_contract.json'), 'utf8'));
+const plans = contract.catalog;
 const userId = 'customer-fixture';
 const ownerPaths = ['users/customer-fixture/orders', 'orders'];
 let env;
@@ -210,4 +206,110 @@ test('wallet enforces atomic debit and matching unique ledger operation', async 
   await assertSucceeds(debit('second', 1, 0));
   await assertFails(debit('third', 0, -1));
   assert.equal((await getDoc(user)).data().tokenBalance, 0);
+});
+
+test('shared workflow contract agrees with real authorization in both paths', async () => {
+  const operator = env.authenticatedContext('claim-operator', { admin: true }).firestore();
+  for (const path of ownerPaths) {
+    await env.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      const batch = writeBatch(db);
+      for (const scenario of contract.scenarios) {
+        batch.set(doc(db, path, 'contract-' + scenario.id), {
+          ...checkoutOrder(),
+          status: scenario.fromCase,
+          paymentStatus: scenario.fromPayment,
+          deliverySchedule: scenario.fromCase === 'complete'
+            ? [{ code: 'delivered', status: 'done' }]
+            : [],
+        });
+      }
+      await batch.commit();
+    });
+    for (const scenario of contract.scenarios) {
+      const ref = doc(operator, path, 'contract-' + scenario.id);
+      const update = {
+        status: scenario.toCase,
+        paymentStatus: scenario.toPayment,
+        deliverySchedule: scenario.schedule,
+        // An actual business edit prevents the schema-only/no-op exception.
+        notes: 'synthetic contract edit',
+      };
+      try {
+        await (scenario.allowed ? assertSucceeds : assertFails)(updateDoc(ref, update));
+      } catch (error) {
+        throw new Error(`${path}/${scenario.id}: expected allowed=${scenario.allowed}`, { cause: error });
+      }
+    }
+  }
+});
+
+test('catalog golden and malformed catalog combinations are checked at the database boundary', async () => {
+  const db = env.authenticatedContext(userId).firestore();
+  for (const path of ownerPaths) {
+    await assertSucceeds(setDoc(doc(db, path, 'golden-checkout'), contract.goldenCheckout));
+    for (const [i, plan] of plans.entries()) {
+      await assertFails(setDoc(doc(db, path, 'invalid-price-' + i), {
+        ...checkoutOrder(plan), priceAmount: plan[1] + 1,
+      }));
+      await assertFails(setDoc(doc(db, path, 'invalid-label-' + i), {
+        ...checkoutOrder(plan), priceLabel: 'wrong label',
+      }));
+    }
+    await assertFails(setDoc(doc(db, path, 'forged-paid'), {
+      ...checkoutOrder(), paymentStatus: 'paid',
+    }));
+  }
+});
+
+test('concurrent real transactions conserve wallet balance and replay only once', async () => {
+  const uid = 'concurrent-wallet';
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'users', uid), { role: 'user', tokenBalance: 2 });
+  });
+  const a = env.authenticatedContext(uid).firestore();
+  const b = env.authenticatedContext(uid).firestore();
+  async function consume(db, id) {
+    const user = doc(db, 'users', uid);
+    const ledger = doc(db, 'users', uid, 'tokenLogs', id);
+    return runTransaction(db, async tx => {
+      const balance = (await tx.get(user)).data().tokenBalance;
+      const prior = await tx.get(ledger);
+      if (prior.exists()) return 'replay';
+      if (balance === 0) return 'insufficient';
+      tx.update(user, { tokenBalance: balance - 1, tokenOperationId: id, tokenUpdatedAt: serverTimestamp() });
+      tx.set(ledger, {
+        operationId: id, type: 'consume', service: 'memorialPreview',
+        title: 'Synthetic', cost: 1, balanceBefore: balance,
+        balanceAfter: balance - 1, note: null, createdAt: serverTimestamp(),
+      });
+      return 'debit';
+    });
+  }
+  const duplicate = await Promise.all([consume(a, 'same'), consume(b, 'same')]);
+  assert.deepEqual(duplicate.sort(), ['debit', 'replay']);
+  const distinct = await Promise.all([consume(a, 'second'), consume(b, 'third')]);
+  assert.deepEqual(distinct.sort(), ['debit', 'insufficient']);
+  assert.equal((await getDoc(doc(a, 'users', uid))).data().tokenBalance, 0);
+  const logs = (await getDocs(collection(a, 'users', uid, 'tokenLogs'))).docs.map(item => item.data());
+  assert.equal(logs.length, 2);
+  assert.deepEqual(logs.map(item => item.balanceAfter).sort(), [0, 1]);
+});
+
+test('private drafts and unpublishing remain isolated from anonymous and other users', async () => {
+  const owner = env.authenticatedContext(userId).firestore();
+  const other = env.authenticatedContext('another-customer').firestore();
+  const visitor = env.unauthenticatedContext().firestore();
+  const draftPath = ['users', userId, 'drafts', 'privacy-fixture'];
+  await assertSucceeds(setDoc(doc(owner, ...draftPath), { note: 'synthetic private draft' }));
+  await assertFails(getDoc(doc(other, ...draftPath)));
+  await assertFails(getDoc(doc(visitor, ...draftPath)));
+  const slug = 'unpublish-fixture';
+  const publicPath = ['public_memorials', slug];
+  await assertSucceeds(setDoc(doc(owner, ...publicPath), { ownerUid: userId, name: 'Synthetic public name' }));
+  await assertFails(updateDoc(doc(other, ...publicPath), { ownerUid: 'another-customer' }));
+  await assertFails(updateDoc(doc(owner, ...publicPath), { ownerUid: 'another-customer' }));
+  await assertSucceeds(getDoc(doc(visitor, ...publicPath)));
+  await assertSucceeds(deleteDoc(doc(owner, ...publicPath)));
+  assert.equal((await assertSucceeds(getDoc(doc(visitor, ...publicPath)))).exists(), false);
 });
