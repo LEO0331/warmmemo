@@ -12,8 +12,6 @@ for (const backend of ['server', 'functions']) {
   const backendRequire = createRequire(path.resolve(__dirname, '..', backend, 'package.json'));
   const qs = backendRequire('qs');
   const proxyaddr = backendRequire('proxy-addr');
-  const gaxiosRequire = createRequire(backendRequire.resolve('gaxios'));
-  const uuid = gaxiosRequire('uuid');
 
   const parsers = [backendRequire('body-parser')];
   if (backend === 'functions') {
@@ -96,11 +94,21 @@ for (const backend of ['server', 'functions']) {
     }
   });
 
-  test(`${backend}: Gaxios resolves a compatible UUID with buffer bounds checks`, () => {
-    assert.ok(uuid.validate(uuid.v4()));
-    assert.throws(() => uuid.v3('x', uuid.v3.DNS, new Uint8Array(8), 4), RangeError);
-    assert.throws(() => uuid.v5('x', uuid.v5.DNS, new Uint8Array(8), 4), RangeError);
-    assert.throws(() => uuid.v6({}, new Uint8Array(8), 4), RangeError);
+  test(`${backend}: Gaxios loads and any UUID dependencies enforce buffer bounds`, () => {
+    const lock = backendRequire('./package-lock.json');
+    const copies = Object.keys(lock.packages).filter((key) => key.endsWith('/node_modules/gaxios') || key === 'node_modules/gaxios');
+    assert.ok(copies.length > 0, 'Expected Gaxios in the dependency tree');
+    for (const key of copies) {
+      const manifestPath = path.resolve(__dirname, '..', backend, key, 'package.json');
+      const manifest = require(manifestPath);
+      assert.equal(manifest.name, 'gaxios');
+      if (!manifest.dependencies?.uuid) continue;
+      const uuid = createRequire(manifestPath)('uuid');
+      assert.ok(uuid.validate(uuid.v4()));
+      assert.throws(() => uuid.v3('x', uuid.v3.DNS, new Uint8Array(8), 4), RangeError);
+      assert.throws(() => uuid.v5('x', uuid.v5.DNS, new Uint8Array(8), 4), RangeError);
+      assert.throws(() => uuid.v6({}, new Uint8Array(8), 4), RangeError);
+    }
     assert.equal(typeof backendRequire('gaxios').request, 'function');
     assert.equal(typeof backendRequire('firebase-admin/auth').getAuth, 'function');
   });
