@@ -41,7 +41,7 @@ dependencies:
   firebase_auth: ^4.20.0
   cloud_firestore: ^4.7.0
   http: ^1.6.0
-  pdf: ^3.10.2
+  pdf: ^3.13.1
   printing: ^5.10.5
   qr_flutter: ^4.1.0
   share_plus: ^8.0.0
