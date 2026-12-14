@@ -114,3 +114,5 @@ If you are about to add a long rule here, stop and decide whether it belongs in:
 This file should remain a router.
 
 For order, wallet or Firestore rules changes, use the shared contracts and isolated emulator workflow in [business verification](docs/business-verification.md). Never run the emulator tests against a real project or weaken expected decisions to make CI pass.
+
+For runtime and publication changes, follow [runtime reliability](docs/runtime-reliability.md): bounded queries, session invalidation, field-specific consent, synthetic fixtures, and content-free operational logs. Never silently use an unbounded fallback or publish a private draft.

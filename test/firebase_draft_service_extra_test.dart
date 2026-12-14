@@ -20,7 +20,10 @@ void main() {
         isPublished: true,
         qrEnabled: true,
       );
-      final profile = await service.publishMemorial('u1', draft);
+      final profile = await service.publishMemorial('u1', draft, consentedFields: {
+        'name', 'meaningLifeStory', 'meaningPurpose', 'meaningMatteredTo',
+        'meaningMemoriesToKeep',
+      });
       expect(profile.slug, 'my-slug');
       expect(profile.meaningLifeStory, 'Life story');
       expect(profile.meaningPurpose, 'Purpose');
@@ -44,7 +47,7 @@ void main() {
       final db = FakeFirebaseFirestore();
       final service = FirebaseDraftService(firestore: db);
       expect(
-        () => service.publishMemorial('u1', MemorialDraft(name: 'x', slug: '')),
+        () => service.publishMemorial('u1', MemorialDraft(name: 'x', slug: ''), consentedFields: {'name'}),
         throwsArgumentError,
       );
     });

@@ -7,7 +7,7 @@ const {
   assertSucceeds,
   initializeTestEnvironment,
 } = require('@firebase/rules-unit-testing');
-const { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, serverTimestamp, runTransaction, deleteDoc } = require('firebase/firestore');
+const { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, serverTimestamp, runTransaction, deleteDoc, collectionGroup, query, orderBy, documentId, limit, startAfter } = require('firebase/firestore');
 
 const contract = JSON.parse(readFileSync(join(__dirname, '..', 'test', 'fixtures', 'business_contract.json'), 'utf8'));
 const plans = contract.catalog;
@@ -149,7 +149,7 @@ test('public memorials support anonymous slug reads and administrator listing', 
   const visitor = env.unauthenticatedContext().firestore();
   const operator = env.authenticatedContext('claim-operator', { admin: true }).firestore();
   const slug = 'memorial-rule-fixture';
-  await assertSucceeds(setDoc(doc(owner, 'public_memorials', slug), { ownerUid: userId }));
+  await assertSucceeds(setDoc(doc(owner, 'public_memorials', slug), { publicationVersion: 2, slug, ownerUid: userId, name: 'Fixture', updatedAt: serverTimestamp() }));
   await assertSucceeds(getDoc(doc(visitor, 'public_memorials', slug)));
   await assertFails(getDocs(collection(visitor, 'public_memorials')));
   await assertFails(getDocs(collection(owner, 'public_memorials')));
@@ -316,10 +316,56 @@ test('private drafts and unpublishing remain isolated from anonymous and other u
   await assertFails(getDoc(doc(visitor, ...draftPath)));
   const slug = 'unpublish-fixture';
   const publicPath = ['public_memorials', slug];
-  await assertSucceeds(setDoc(doc(owner, ...publicPath), { ownerUid: userId, name: 'Synthetic public name' }));
+  await assertSucceeds(setDoc(doc(owner, ...publicPath), { publicationVersion: 2, slug, ownerUid: userId, name: 'Synthetic public name', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(other, ...publicPath), { ownerUid: 'another-customer' }));
   await assertFails(updateDoc(doc(owner, ...publicPath), { ownerUid: 'another-customer' }));
   await assertSucceeds(getDoc(doc(visitor, ...publicPath)));
   await assertSucceeds(deleteDoc(doc(owner, ...publicPath)));
   assert.equal((await assertSucceeds(getDoc(doc(visitor, ...publicPath)))).exists(), false);
+});
+
+test('public memorial schema rejects private fields and hides legacy documents', async () => {
+  const owner = env.authenticatedContext(userId).firestore();
+  const visitor = env.unauthenticatedContext().firestore();
+  const slug = 'consent-fixture';
+  const ref = doc(owner, 'public_memorials', slug);
+  const payload = { publicationVersion: 2, slug, ownerUid: userId, name: 'Fixture', updatedAt: serverTimestamp() };
+  await assertFails(setDoc(ref, { ...payload, willNote: 'private' }));
+  await assertFails(setDoc(ref, { ...payload, obituaryCustomNote: 'private' }));
+  await assertFails(setDoc(ref, { ...payload, name: 'x'.repeat(41) }));
+  await assertFails(setDoc(ref, { ...payload, slug: 'wrong' }));
+  await assertSucceeds(setDoc(ref, { ...payload, bio: 'explicitly selected' }));
+  await assertSucceeds(setDoc(ref, payload));
+  assert.equal((await getDoc(doc(visitor, 'public_memorials', slug))).data().bio, undefined);
+  const legacy = 'legacy-private-fixture';
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'public_memorials', legacy), { ownerUid: userId, willNote: 'private' });
+  });
+  await assertFails(getDoc(doc(visitor, 'public_memorials', legacy)));
+  await assertSucceeds(getDoc(doc(owner, 'public_memorials', legacy)));
+  await assertSucceeds(setDoc(doc(owner, 'public_memorials', legacy), { ...payload, slug: legacy }));
+  await assertSucceeds(getDoc(doc(visitor, 'public_memorials', legacy)));
+});
+
+test('bounded collection-group cursor preserves duplicate IDs and deleted cursor position', async () => {
+  const operator = env.authenticatedContext('claim-operator', { admin: true }).firestore();
+  const date = '2099-01-01T00:00:00.000Z';
+  const paths = ['users/page-a/orders/same', 'users/page-b/orders/same', 'orders/page-root'];
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    for (const path of paths) await setDoc(doc(db, path), { createdAt: date, userId: 'fixture' });
+    await setDoc(doc(db, 'orders/page-legacy'), { userId: 'fixture' });
+  });
+  const base = collectionGroup(operator, 'orders');
+  const order = [orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc')];
+  const first = await getDocs(query(base, ...order, limit(2)));
+  assert.equal(first.size, 2);
+  const last = first.docs.at(-1);
+  const path = last.ref.path;
+  await assertSucceeds(deleteDoc(last.ref));
+  const second = await getDocs(query(base, ...order, startAfter(date, path), limit(2)));
+  assert.ok(second.docs.some(item => paths.includes(item.ref.path)));
+  assert.ok(second.docs.every(item => !first.docs.some(prior => prior.ref.path === item.ref.path)));
+  const legacy = await getDocs(query(base, orderBy(documentId(), 'desc'), limit(500)));
+  assert.ok(legacy.docs.some(item => item.ref.path === 'orders/page-legacy'));
 });

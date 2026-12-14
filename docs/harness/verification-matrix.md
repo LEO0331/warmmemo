@@ -44,3 +44,7 @@ Do not keep stacking warning text into `AGENTS.md`.
 ## Business verification
 
 Order, wallet or Firestore rules changes require the shared contract and isolated emulator checks in [business verification](../business-verification.md). CI also runs bounded model exploration and targeted domain mutation verification. Report actual results; no production data or payment calls.
+
+## Runtime and privacy
+
+For repository mutations, pagination and public publication changes, see [runtime reliability](../runtime-reliability.md). Verify deterministic fault contracts and real emulator rules. Never log content or identifiers in new operational events.

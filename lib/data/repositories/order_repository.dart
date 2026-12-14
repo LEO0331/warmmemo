@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import '../../core/data/cache_store.dart';
 import '../../core/data/memory_cache_store.dart';
@@ -18,16 +19,49 @@ class OrderRepository {
 
   final PurchaseService _service;
   final CacheStore<String, List<Purchase>> _cache;
-  final Map<String, Future<List<Purchase>>> _inflight =
-      <String, Future<List<Purchase>>>{};
-  final Map<String, Map<String, Purchase>> _optimisticByUid =
-      <String, Map<String, Purchase>>{};
+  final _inflight = <String, Future<List<Purchase>>>{};
+  final _optimistic = <String, Map<String, Purchase>>{};
+  final _tails = <(String, String), Future<void>>{};
+  final _revisions = <String, int>{};
+  int _session = 0;
+  int _mutationSequence = 0;
+  final _counts = <String, int>{};
+
+  Map<String, int> get runtimeCounts => Map.unmodifiable(_counts);
+
+  void _record(String event) {
+    _counts.update(event, (value) => value + 1, ifAbsent: () => 1);
+    developer.log(event, name: 'OrderRepository');
+  }
+
+  String _identity(Purchase order) => order.docPath ?? order.id ?? '';
+  String _cacheKey(String uid) => 'orders:$uid';
+  int _revision(String uid) => _revisions[uid] ?? 0;
+
+  void _invalidate(String uid) {
+    _revisions[uid] = _revision(uid) + 1;
+    _cache.invalidate(_cacheKey(uid));
+    _inflight.remove(_cacheKey(uid));
+  }
+
+  /// Called when the authenticated application shell is disposed.
+  /// An already submitted server write cannot be cancelled, but its result
+  /// cannot repopulate the next session's cache.
+  void clearSession() {
+    _session++;
+    _cache.clear();
+    _inflight.clear();
+    _optimistic.clear();
+    _revisions.clear();
+    _counts.clear();
+  }
 
   Stream<List<Purchase>> watchOrders(
     String uid, {
     RequestPolicy policy = const RequestPolicy(),
   }) {
-    return _service.userOrders(uid).map((items) {
+    final session = _session;
+    return _service.userOrders(uid).where((_) => session == _session).map((items) {
       _cache.set(_cacheKey(uid), items, ttl: policy.ttl);
       return _mergeOptimistic(uid, items);
     });
@@ -46,17 +80,23 @@ class OrderRepository {
     final running = _inflight[key];
     if (running != null) return running;
 
+    final session = _session;
+    final revision = _revision(uid);
     final future = withRetry(() async {
-      final first = await _service.fetchUserOrders(uid);
-      _cache.set(key, first, ttl: policy.ttl);
-      return _mergeOptimistic(uid, first);
-    }, policy: policy);
-
+      final items = await _service.fetchUserOrders(uid);
+      if (session != _session) throw StateError('order-session-changed');
+      if (revision != _revision(uid)) {
+        _record('read_superseded');
+        throw StateError('order-read-superseded');
+      }
+      _cache.set(key, items, ttl: policy.ttl);
+      return _mergeOptimistic(uid, items);
+    }, policy: policy, canRetry: (error) => error is! StateError);
     _inflight[key] = future;
     try {
       return await future;
     } finally {
-      _inflight.remove(key);
+      if (identical(_inflight[key], future)) _inflight.remove(key);
     }
   }
 
@@ -64,100 +104,80 @@ class OrderRepository {
     required String uid,
     required Purchase previous,
     required Purchase next,
-  }) async {
-    var committed = next;
-    await _updateOptimistic(
+  }) => _updateOptimistic(
+    uid: uid,
+    next: next,
+    save: () => _service.updateOrder(
       uid: uid,
+      purchase: next,
       previous: previous,
-      next: next,
-      save: () async {
-        committed = await _service.updateOrder(
-          uid: uid,
-          purchase: next,
-          previous: previous,
-          mutationId: _mutationId(uid, next.id),
-        );
-      },
-    );
-    return committed;
-  }
+      mutationId: '${DateTime.now().microsecondsSinceEpoch}-${_mutationSequence++}',
+    ),
+  );
 
   Future<void> updateProposalOptimistic({
     required String uid,
     required Purchase previous,
     required Purchase next,
-  }) => _updateOptimistic(
-    uid: uid,
-    previous: previous,
-    next: next,
-    save: () => _service.updateOrderProposal(uid: uid, purchase: next),
-  );
-
-  Future<void> _updateOptimistic({
-    required String uid,
-    required Purchase previous,
-    required Purchase next,
-    required Future<void> Function() save,
   }) async {
-    final orderId = next.id;
-    if (orderId == null || orderId.isEmpty) {
-      await save();
-      return;
-    }
-
-    final optimisticMap = _optimisticByUid.putIfAbsent(
-      uid,
-      () => <String, Purchase>{},
+    await _updateOptimistic(
+      uid: uid,
+      next: next,
+      save: () async {
+        await _service.updateOrderProposal(
+          uid: uid, purchase: next, previous: previous,
+        );
+        return next;
+      },
     );
-    optimisticMap[orderId] = next;
+  }
 
-    final key = _cacheKey(uid);
-    final cached = _cache.get(key);
-    if (cached != null) {
-      final replaced = cached
-          .map((item) => item.id == orderId ? next : item)
-          .toList();
-      _cache.set(key, replaced);
-    }
-
-    var success = false;
+  Future<Purchase> _updateOptimistic({
+    required String uid,
+    required Purchase next,
+    required Future<Purchase> Function() save,
+  }) async {
+    final id = _identity(next);
+    final session = _session;
+    final key = (uid, id);
+    final prior = _tails[key];
+    final done = Completer<void>();
+    _tails[key] = done.future;
     try {
-      await save();
-      success = true;
-      _cache.invalidate(key);
-    } catch (_) {
-      if (cached != null) {
-        final rollback = cached
-            .map((item) => item.id == orderId ? previous : item)
-            .toList();
-        _cache.set(key, rollback);
+      if (prior != null) {
+        if (session == _session) _record('mutation_queued');
+        await prior;
       }
-      rethrow;
+      if (session != _session) throw StateError('order-session-changed');
+      final pending = _optimistic.putIfAbsent(uid, () => <String, Purchase>{});
+      if (id.isNotEmpty) pending[id] = next;
+      _invalidate(uid);
+      try {
+        final result = await save();
+        if (session == _session) _record('mutation_committed');
+        return result;
+      } catch (_) {
+        if (session == _session) _record('mutation_failed');
+        rethrow;
+      } finally {
+        // Only this serialized operation owns this overlay. Never restore a
+        // previously cached full snapshot over a newer server result.
+        if (session == _session) {
+          pending.remove(id);
+          if (pending.isEmpty) _optimistic.remove(uid);
+          _invalidate(uid);
+        }
+      }
     } finally {
-      optimisticMap.remove(orderId);
-      if (optimisticMap.isEmpty) {
-        _optimisticByUid.remove(uid);
-      }
-      if (success) {
-        _cache.invalidate(key);
-      }
+      done.complete();
+      if (identical(_tails[key], done.future)) _tails.remove(key);
     }
   }
 
   List<Purchase> _mergeOptimistic(String uid, List<Purchase> source) {
-    final optimistic = _optimisticByUid[uid];
-    if (optimistic == null || optimistic.isEmpty) return source;
-    return source.map((item) {
-      final id = item.id;
-      if (id == null) return item;
-      return optimistic[id] ?? item;
-    }).toList();
-  }
-
-  String _cacheKey(String uid) => 'orders:$uid';
-
-  String _mutationId(String uid, String? orderId) {
-    final suffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
-    return '$uid:${orderId ?? 'na'}:$suffix';
+    final pending = _optimistic[uid];
+    return List.unmodifiable(
+      source.map((item) => pending?[_identity(item)] ?? item),
+    );
   }
 }

@@ -43,6 +43,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   DateTime? _fromDate;
   DateTime? _toDate;
   String? _cursor;
+  bool _legacyScan = false;
   bool _batchUpdating = false;
   bool _loadingPage = false;
   bool _initializedForAdmin = false;
@@ -249,6 +250,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             const SizedBox(height: 16),
             _buildWorkflowLegend(),
             const SizedBox(height: 16),
+            const Text('指標及篩選僅依目前已載入的訂單計算。'),
             _buildMetricsPanel(),
             const SizedBox(height: 16),
             _buildWeeklyFunnelPanel(),
@@ -259,6 +261,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
               const SkeletonOrderList(count: 4),
               const SizedBox(height: 12),
             ],
+            SwitchListTile(
+              title: const Text('舊資料掃描模式'),
+              subtitle: const Text('依文件路徑分頁，包含沒有建立時間的舊訂單。'),
+              value: _legacyScan,
+              onChanged: _loadingPage ? null : (value) {
+                setState(() => _legacyScan = value);
+                _loadFirstPage();
+              },
+            ),
             _buildOrdersOverview(),
             const SizedBox(height: 16),
             _buildOrdersWorkQueue(),
@@ -549,7 +560,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final cards = List.generate(filtered.length, (index) {
       final o = filtered[index];
       final resendUri = PaymentService.instance.hostedCheckoutResendUri(o);
-      final selected = o.id != null && _selectedOrderIds.contains(o.id!);
+      final selected = o.docPath != null && _selectedOrderIds.contains(o.docPath!);
       return StaggeredReveal(
         index: index,
         child: Card(
@@ -563,14 +574,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   children: [
                     Checkbox(
                       value: selected,
-                      onChanged: o.id == null
+                      onChanged: o.docPath == null
                           ? null
                           : (value) {
                               setState(() {
                                 if (value == true) {
-                                  _selectedOrderIds.add(o.id!);
+                                  _selectedOrderIds.add(o.docPath!);
                                 } else {
-                                  _selectedOrderIds.remove(o.id!);
+                                  _selectedOrderIds.remove(o.docPath!);
                                 }
                               });
                             },
@@ -677,7 +688,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     setState(() {
                       _selectedOrderIds
                         ..clear()
-                        ..addAll(filtered.map((e) => e.id).whereType<String>());
+                        ..addAll(filtered.map((e) => e.docPath).whereType<String>());
                     });
                   },
                 ),
@@ -1098,7 +1109,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   Future<void> _batchApply({String? caseStatus, String? paymentStatus}) async {
     final selected = _allOrders
-        .where((o) => o.id != null && _selectedOrderIds.contains(o.id))
+        .where((o) => o.docPath != null && _selectedOrderIds.contains(o.docPath))
         .toList();
     if (selected.isEmpty) {
       AppFeedback.show(
@@ -1341,9 +1352,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
     try {
       final page = await PurchaseService.instance.adminOrdersPage(
         limit: _pageSize,
+        legacyScan: _legacyScan,
       );
       if (!mounted) return;
       setState(() {
+        _selectedOrderIds.clear();
         _allOrders
           ..clear()
           ..addAll(
@@ -1375,6 +1388,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       final page = await PurchaseService.instance.adminOrdersPage(
         limit: _pageSize,
         startAfterDocPath: _cursor,
+        legacyScan: _legacyScan,
       );
       if (!mounted) return;
       final sortedIncoming = page.items.toList()
@@ -1557,12 +1571,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
     if (existing.isEmpty) return List<Purchase>.from(incomingSorted);
     if (incomingSorted.isEmpty) return List<Purchase>.from(existing);
     final seenIds = existing
-        .map((order) => order.id)
+        .map((order) => order.docPath)
         .whereType<String>()
         .where((id) => id.isNotEmpty)
         .toSet();
     final incoming = incomingSorted.where((order) {
-      final id = order.id;
+      final id = order.docPath;
       if (id == null || id.isEmpty) return true;
       return !seenIds.contains(id);
     }).toList();
