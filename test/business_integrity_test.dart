@@ -173,6 +173,95 @@ void main() {
     expect((await db.collection('users').doc('u').collection('tokenLogs').get()).docs.length, 1);
   });
 
+  test('wallet retries one denied commit using the same operation ID', () async {
+    final db = FakeFirebaseFirestore();
+    final user = db.collection('users').doc('retry-wallet');
+    await user.set({'tokenBalance': 2});
+    var attempts = 0;
+    final service = TokenWalletService(
+      firestore: db,
+      transactionRunner: <T>(TransactionHandler<T> handler) async {
+        final result = await db.runTransaction(handler);
+        if (++attempts == 1) {
+          // A committed operation followed by an uncertain denial must replay,
+          // never deduct a second token.
+          throw FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+          );
+        }
+        return result;
+      },
+    );
+    final result = await service.consume(
+      uid: user.id,
+      type: AdvancedServiceType.memorialPreview,
+      operationId: 'same-op',
+    );
+    expect(result.ok, isTrue);
+    expect(attempts, 2);
+    expect(await service.getBalance(user.id), 1);
+    expect((await user.collection('tokenLogs').get()).docs.single.id, 'same-op');
+  });
+
+  test('wallet retries contention against a fresh balance', () async {
+    final db = FakeFirebaseFirestore();
+    final user = db.collection('users').doc('contended-wallet');
+    await user.set({'tokenBalance': 1});
+    final other = TokenWalletService(firestore: db);
+    var attempts = 0;
+    final service = TokenWalletService(
+      firestore: db,
+      transactionRunner: <T>(TransactionHandler<T> handler) async {
+        if (++attempts == 1) {
+          final winner = await other.consume(
+            uid: user.id,
+            type: AdvancedServiceType.memorialPreview,
+            operationId: 'winner',
+          );
+          expect(winner.ok, isTrue);
+          throw FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+          );
+        }
+        return db.runTransaction(handler);
+      },
+    );
+    final result = await service.consume(
+      uid: user.id,
+      type: AdvancedServiceType.memorialPreview,
+      operationId: 'contender',
+    );
+    expect(result.errorCode, 'insufficient-balance');
+    expect(attempts, 2);
+    expect(await service.getBalance(user.id), 0);
+    expect((await user.collection('tokenLogs').get()).docs.single.id, 'winner');
+  });
+
+  test('wallet returns persistent authorization denial after one retry', () async {
+    final db = FakeFirebaseFirestore();
+    var attempts = 0;
+    final service = TokenWalletService(
+      firestore: db,
+      transactionRunner: <T>(TransactionHandler<T> handler) async {
+        attempts++;
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'permission-denied',
+        );
+      },
+    );
+    final result = await service.consume(
+      uid: 'denied-wallet',
+      type: AdvancedServiceType.memorialPreview,
+      operationId: 'denied',
+    );
+    expect(result.ok, isFalse);
+    expect(result.errorCode, 'permission-denied');
+    expect(attempts, 2);
+  });
+
   test('hosted URL rejects authority tricks and missing path', () {
     for (final link in ['https://name@buy.stripe.com/test', 'https://buy.stripe.com:8443/test', 'https://buy.stripe.com']) {
       final payment = PaymentService(paymentLink120000: link);

@@ -272,7 +272,7 @@ test('concurrent real transactions conserve wallet balance and replay only once'
   async function consume(db, id) {
     const user = doc(db, 'users', uid);
     const ledger = doc(db, 'users', uid, 'tokenLogs', id);
-    return runTransaction(db, async tx => {
+    const debit = () => runTransaction(db, async tx => {
       const balance = (await tx.get(user)).data().tokenBalance;
       const prior = await tx.get(ledger);
       if (prior.exists()) return 'replay';
@@ -285,9 +285,19 @@ test('concurrent real transactions conserve wallet balance and replay only once'
       });
       return 'debit';
     });
+    // Mirror TokenWalletService: the rules can reject a stale commit with
+    // permission-denied rather than aborted. Never change the operation ID.
+    try {
+      return await debit();
+    } catch (error) {
+      if (error.code !== 'permission-denied') throw error;
+      return debit();
+    }
   }
   const duplicate = await Promise.all([consume(a, 'same'), consume(b, 'same')]);
   assert.deepEqual(duplicate.sort(), ['debit', 'replay']);
+  assert.equal((await getDoc(doc(a, 'users', uid))).data().tokenBalance, 1);
+  assert.equal((await getDocs(collection(a, 'users', uid, 'tokenLogs'))).size, 1);
   const distinct = await Promise.all([consume(a, 'second'), consume(b, 'third')]);
   assert.deepEqual(distinct.sort(), ['debit', 'insufficient']);
   assert.equal((await getDoc(doc(a, 'users', uid))).data().tokenBalance, 0);

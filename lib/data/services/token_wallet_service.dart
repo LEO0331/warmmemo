@@ -132,51 +132,61 @@ class TokenWalletService {
     }
     final logRef = _tokenLogs(uid).doc(id);
 
-    try {
-      return await _transactionRunner((tx) async {
-        final snap = await tx.get(userRef);
-        final existing = (await tx.get(logRef)).data();
-        final raw = snap.data()?['tokenBalance'];
-        final balance = raw is int && raw >= 0 ? raw : 0;
-        if (existing != null) {
-          if (existing['type'] != 'consume' ||
-              existing['service'] != type.name ||
-              existing['cost'] != definition.cost ||
-              existing['balanceAfter'] is! int ||
-              existing['operationId'] != id) {
-            return TokenConsumeResult(
-              ok: false, balanceAfter: balance, errorCode: 'operation-conflict',
-            );
-          }
-          return TokenConsumeResult(ok: true, balanceAfter: balance);
-        }
-        if (balance < definition.cost) {
+    Future<TokenConsumeResult> debit() => _transactionRunner((tx) async {
+      final snap = await tx.get(userRef);
+      final existing = (await tx.get(logRef)).data();
+      final raw = snap.data()?['tokenBalance'];
+      final balance = raw is int && raw >= 0 ? raw : 0;
+      if (existing != null) {
+        if (existing['type'] != 'consume' ||
+            existing['service'] != type.name ||
+            existing['cost'] != definition.cost ||
+            existing['balanceAfter'] is! int ||
+            existing['operationId'] != id) {
           return TokenConsumeResult(
-            ok: false,
-            balanceAfter: balance,
-            message: '點數不足，請先加值。',
-            errorCode: 'insufficient-balance',
+            ok: false, balanceAfter: balance, errorCode: 'operation-conflict',
           );
         }
-        final after = balance - definition.cost;
-        tx.set(userRef, {
-          'tokenBalance': after,
-          'tokenOperationId': id,
-          'tokenUpdatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        tx.set(logRef, {
-          'operationId': id,
-          'type': 'consume',
-          'service': definition.type.name,
-          'title': definition.title,
-          'cost': definition.cost,
-          'balanceBefore': balance,
-          'balanceAfter': after,
-          'note': note,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-        return TokenConsumeResult(ok: true, balanceAfter: after);
+        return TokenConsumeResult(ok: true, balanceAfter: balance);
+      }
+      if (balance < definition.cost) {
+        return TokenConsumeResult(
+          ok: false,
+          balanceAfter: balance,
+          message: '點數不足，請先加值。',
+          errorCode: 'insufficient-balance',
+        );
+      }
+      final after = balance - definition.cost;
+      tx.set(userRef, {
+        'tokenBalance': after,
+        'tokenOperationId': id,
+        'tokenUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      tx.set(logRef, {
+        'operationId': id,
+        'type': 'consume',
+        'service': definition.type.name,
+        'title': definition.title,
+        'cost': definition.cost,
+        'balanceBefore': balance,
+        'balanceAfter': after,
+        'note': note,
+        'createdAt': FieldValue.serverTimestamp(),
       });
+      return TokenConsumeResult(ok: true, balanceAfter: after);
+    });
+
+    try {
+      try {
+        return await debit();
+      } on FirebaseException catch (error) {
+        // Rules may reject a stale debit before the SDK can retry contention.
+        // Retry once with fresh reads and the SAME immutable ledger ID.
+        // Genuine authorization failures are still enforced by Firestore.
+        if (error.code != 'permission-denied') rethrow;
+        return await debit();
+      }
     } on FirebaseException catch (e) {
       return TokenConsumeResult(
         ok: false,
