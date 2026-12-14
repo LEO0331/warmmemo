@@ -37,17 +37,17 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
-  firebase_core: ^2.18.0
-  firebase_auth: ^4.20.0
-  cloud_firestore: ^4.7.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
   http: ^1.6.0
   pdf: ^3.10.2
-  printing: ^5.10.5
+  printing: ^5.14.3
   qr_flutter: ^4.1.0
-  share_plus: ^8.0.0
+  share_plus: ^12.0.2
   url_launcher: ^6.3.2
   shared_preferences: ^2.3.2
-  web: ^0.5.1
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:
@@ -65,8 +65,8 @@ dev_dependencies:
   # AST-based local architecture and codemod tooling.
   analyzer: 5.13.0
   build_runner: ^2.4.11
-  fake_cloud_firestore: ^2.5.2
-  firebase_auth_mocks: ^0.13.0
+  fake_cloud_firestore: ^4.5.0
+  firebase_auth_mocks: ^0.16.0
   patrol: ^4.2.0
 
 # For information on the generic Dart part of this file, see the
