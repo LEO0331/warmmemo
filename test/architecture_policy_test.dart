@@ -66,10 +66,7 @@ const text = '../old.dart';
     );
     expect(rewritten, contains("// import '../old.dart';"));
     expect(rewritten, contains("const text = '../old.dart';"));
-    expect(
-      "package:warmmemo/new.dart".allMatches(rewritten).length,
-      3,
-    );
+    expect("package:warmmemo/new.dart".allMatches(rewritten).length, 3);
   });
 
   test('public declaration inventory is advisory', () {

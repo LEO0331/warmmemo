@@ -142,13 +142,10 @@ String rewriteImports(
   if (!newTarget.startsWith('lib/') || !newTarget.endsWith('.dart')) {
     throw ArgumentError('New target must be a library Dart file');
   }
-  final edits = importUris(_unit(path, source))
-      .where((literal) {
-        final value = literal.stringValue;
-        return value != null && localTarget(path, value) == oldTarget;
-      })
-      .toList()
-    ..sort((a, b) => b.offset.compareTo(a.offset));
+  final edits = importUris(_unit(path, source)).where((literal) {
+    final value = literal.stringValue;
+    return value != null && localTarget(path, value) == oldTarget;
+  }).toList()..sort((a, b) => b.offset.compareTo(a.offset));
   var result = source;
   for (final edit in edits) {
     result = result.replaceRange(
@@ -165,7 +162,10 @@ Map<String, String> _readDartFiles(List<String> roots) {
   for (final root in roots) {
     final directory = Directory(root);
     if (!directory.existsSync()) continue;
-    for (final entity in directory.listSync(recursive: true, followLinks: false)) {
+    for (final entity in directory.listSync(
+      recursive: true,
+      followLinks: false,
+    )) {
       if (entity is File && entity.path.endsWith('.dart')) {
         result[entity.path.replaceAll('\\', '/')] = entity.readAsStringSync();
       }
@@ -178,7 +178,8 @@ Map<String, String> _readDartFiles(List<String> roots) {
 /// production library are candidates, not proven unreachable declarations.
 List<String> unusedPublicCandidates(Map<String, String> sources) {
   final units = {
-    for (final entry in sources.entries) entry.key: _unit(entry.key, entry.value),
+    for (final entry in sources.entries)
+      entry.key: _unit(entry.key, entry.value),
   };
   final uses = <String, Set<String>>{};
   for (final entry in units.entries) {
@@ -224,15 +225,30 @@ void main(List<String> args) {
         args.length > 4 ||
         (args.length == 4 && args[3] != '--apply') ||
         !sources.containsKey(args[2])) {
-      stderr.writeln('Usage: --rewrite-imports lib/old.dart lib/new.dart [--apply]');
+      stderr.writeln(
+        'Usage: --rewrite-imports lib/old.dart lib/new.dart [--apply]',
+      );
       exitCode = 1;
       return;
     }
-    final all = _readDartFiles(['lib', 'test', 'patrol_test', 'integration_test', 'tools']);
+    final all = _readDartFiles([
+      'lib',
+      'test',
+      'patrol_test',
+      'integration_test',
+      'tools',
+    ]);
     for (final entry in all.entries) {
-      final rewritten = rewriteImports(entry.key, entry.value, args[1], args[2]);
+      final rewritten = rewriteImports(
+        entry.key,
+        entry.value,
+        args[1],
+        args[2],
+      );
       if (rewritten == entry.value) continue;
-      stdout.writeln('${args.length == 4 ? 'Updated' : 'Would update'} ${entry.key}');
+      stdout.writeln(
+        '${args.length == 4 ? 'Updated' : 'Would update'} ${entry.key}',
+      );
       if (args.length == 4) File(entry.key).writeAsStringSync(rewritten);
     }
     return;
@@ -246,7 +262,9 @@ void main(List<String> args) {
   for (final error in errors) {
     stderr.writeln(error);
   }
-  stdout.writeln('Checked ${sources.length} Dart libraries; ${errors.length} violations.');
+  stdout.writeln(
+    'Checked ${sources.length} Dart libraries; ${errors.length} violations.',
+  );
   stdout.writeln('Public declaration review candidates (not a failure):');
   for (final candidate in unusedPublicCandidates(sources)) {
     stdout.writeln(candidate);
