@@ -644,7 +644,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                               fallback: '更新失敗，請重新整理訂單後再試。',
                             );
                             AppFeedback.show(
-                              this.context,
+                              context,
                               message: info.message,
                               tone: FeedbackTone.error,
                             );
