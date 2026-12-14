@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:developer' as developer;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -201,69 +202,82 @@ class PurchaseService {
     }
   }
 
+  /// Bounded server reads. Legacy scan uses document path order so records
+  /// lacking createdAt are not silently lost. No unbounded fallback query.
   Future<({List<Purchase> items, String? cursor})> adminOrdersPage({
     int limit = 5,
     String? startAfterDocPath,
+    bool legacyScan = false,
   }) async {
-    final snapshot = await _firestore.collectionGroup('orders').get();
-    final items = _readAdminOrders(snapshot);
-    items.sort((a, b) {
-      final byCreatedAt = b.createdAt.compareTo(a.createdAt);
-      if (byCreatedAt != 0) {
-        return byCreatedAt;
-      }
-      return (b.docPath ?? '').compareTo(a.docPath ?? '');
-    });
-    final startIndex = startAfterDocPath == null
-        ? 0
-        : _findAdminOrdersStartIndex(
-            items,
-            cursor: _decodeAdminOrdersCursor(startAfterDocPath),
-          );
-    final pageItems = items.skip(startIndex).take(limit).toList();
-    await _backfillSchemaIfNeeded(pageItems);
-    final nextCursor = pageItems.isNotEmpty
-        ? _encodeAdminOrdersCursor(
-            createdAtIso: pageItems.last.createdAt.toIso8601String(),
-            docPath: pageItems.last.docPath ?? '',
-          )
+    if (limit < 1 || limit > 100) throw ArgumentError.value(limit, 'limit');
+    Query<Map<String, dynamic>> query = _firestore.collectionGroup('orders');
+    if (!legacyScan) query = query.orderBy('createdAt', descending: true);
+    query = query.orderBy(FieldPath.documentId, descending: true);
+    if (startAfterDocPath != null) {
+      final cursor = _decodeAdminOrdersCursor(startAfterDocPath, legacyScan);
+      query = query.startAfter([
+        if (!legacyScan) cursor.createdAt,
+        cursor.path,
+      ]);
+    }
+    final snapshot = await query.limit(limit + 1).get();
+    final docs = snapshot.docs.take(limit).toList();
+    final items = <Purchase>[];
+    for (final doc in docs) {
+      final order = _readAdminOrder(doc, doc.data());
+      if (order != null) items.add(order);
+    }
+    await _backfillSchemaIfNeeded(items);
+    final next = snapshot.docs.length > limit
+        ? _encodeAdminOrdersCursor(docs.last, legacyScan)
         : null;
-    return (items: pageItems, cursor: nextCursor);
+    return (items: items, cursor: next);
   }
 
-  String _encodeAdminOrdersCursor({
-    required String createdAtIso,
-    required String docPath,
-  }) {
-    return '$createdAtIso|$docPath';
-  }
-
-  ({String createdAtIso, String docPath}) _decodeAdminOrdersCursor(String raw) {
-    final pivot = raw.indexOf('|');
-    if (pivot <= 0 || pivot >= raw.length - 1) {
-      throw ArgumentError(
-        'Invalid admin orders cursor. Expected "<createdAt>|<docPath>".',
-      );
+  String _encodeAdminOrdersCursor(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+    bool legacyScan,
+  ) {
+    final value = doc.data()['createdAt'];
+    final Object? encoded;
+    if (legacyScan) {
+      encoded = null;
+    } else if (value is Timestamp) {
+      encoded = [value.seconds, value.nanoseconds];
+    } else if (value == null || value is String || value is num || value is bool) {
+      encoded = value;
+    } else {
+      throw StateError('order-date-invalid-use-legacy-scan');
     }
-    return (
-      createdAtIso: raw.substring(0, pivot),
-      docPath: raw.substring(pivot + 1),
-    );
+    return 'v2|${jsonEncode([legacyScan, encoded, doc.reference.path])}';
   }
 
-  int _findAdminOrdersStartIndex(
-    List<Purchase> items, {
-    required ({String createdAtIso, String docPath}) cursor,
-  }) {
-    final cursorIndex = items.indexWhere(
-      (item) =>
-          item.createdAt.toIso8601String() == cursor.createdAtIso &&
-          (item.docPath ?? '') == cursor.docPath,
-    );
-    if (cursorIndex == -1) {
-      throw ArgumentError('Admin orders cursor did not match any record.');
+  ({Object? createdAt, String path}) _decodeAdminOrdersCursor(
+    String raw,
+    bool legacyScan,
+  ) {
+    if (!raw.startsWith('v2|')) throw ArgumentError('Invalid order cursor');
+    final decoded = jsonDecode(raw.substring(3));
+    if (decoded is! List || decoded.length != 3 ||
+        decoded[0] != legacyScan || decoded[2] is! String) {
+      throw ArgumentError('Invalid order cursor');
     }
-    return cursorIndex + 1;
+    final path = decoded[2] as String;
+    final parts = path.split('/');
+    if (parts.length < 2 || parts.length.isOdd ||
+        parts[parts.length - 2] != 'orders' || parts.any((p) => p.isEmpty)) {
+      throw ArgumentError('Invalid order cursor path');
+    }
+    final value = decoded[1];
+    final Object? date;
+    if (value is List && value.length == 2 && value[0] is int && value[1] is int) {
+      date = Timestamp(value[0] as int, value[1] as int);
+    } else if (value == null || value is String || value is num || value is bool) {
+      date = value;
+    } else {
+      throw ArgumentError('Invalid order cursor date');
+    }
+    return (createdAt: date, path: path);
   }
 
   Future<void> _backfillSchemaIfNeeded(List<Purchase> items) async {
@@ -294,13 +308,26 @@ class PurchaseService {
   Future<void> updateOrderProposal({
     required String uid,
     required Purchase purchase,
+    Purchase? previous,
   }) async {
     if (purchase.id == null) return;
     final proposal = purchase.proposal;
-    await _orderRef(uid, purchase).update({
-      'proposal': proposal == null || proposal.isEmpty
-          ? null
-          : proposal.toMap(),
+    final payload = proposal == null || proposal.isEmpty ? null : proposal.toMap();
+    final ref = _orderRef(uid, purchase);
+    await _firestore.runTransaction((tx) async {
+      final data = (await tx.get(ref)).data();
+      if (data == null) throw StateError('order-not-found');
+      if (data['userId'] != null && data['userId'] != uid) {
+        throw StateError('order-owner-conflict');
+      }
+      if (previous != null) {
+        final before = previous.toMap()['proposal'];
+        if (!_sameValue(before, data['proposal']) &&
+            !_sameValue(payload, data['proposal'])) {
+          throw StateError('order-edit-conflict');
+        }
+      }
+      tx.update(ref, {'proposal': payload});
     });
   }
 

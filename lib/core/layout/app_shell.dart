@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme/motion_tokens.dart';
 import '../widgets/common_widgets.dart';
 import '../../data/firebase/auth_service.dart';
+import '../../data/repositories/order_repository.dart';
 import '../../data/services/token_wallet_service.dart';
 import '../../data/services/user_profile_service.dart';
 import '../../data/services/user_role_service.dart';
@@ -170,6 +171,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    OrderRepository.instance.clearSession();
     _tabFadeController.dispose();
     _roleSub?.cancel();
     super.dispose();
