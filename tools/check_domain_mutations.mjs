@@ -18,7 +18,7 @@ const mutants = [
 
 function run() {
   const result = spawnSync('flutter', [
-    'test', '--machine', 'test/business_integrity_test.dart',
+    'test', '--no-pub', '--machine', 'test/business_integrity_test.dart',
     '--name', 'PR C contracts',
   ], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
   if (result.error || result.signal) throw new Error('Mutation test runner did not complete');
@@ -29,8 +29,16 @@ function run() {
     event.test?.name?.startsWith('PR C contracts')).map(event => event.test.id));
   const assertionFailure = events.some(event => event.type === 'error' &&
     event.isFailure === true && contractIds.has(event.testID));
-  const passed = result.status === 0 && events.some(event => event.type === 'done' && event.success === true);
-  return { passed, assertionFailure, status: result.status };
+  const completed = events.filter(event => event.type === 'testDone' &&
+    contractIds.has(event.testID) && event.result === 'success' && !event.skipped);
+  const passed = result.status === 0 && contractIds.size === 4 && completed.length === 4 &&
+    events.some(event => event.type === 'done' && event.success === true);
+  if (!passed && !assertionFailure) {
+    console.error(result.stderr);
+    for (const event of events.filter(event => event.type === 'error')) console.error(event.error);
+    console.error('Contract test counts:', contractIds.size, completed.length);
+  }
+  return { passed, assertionFailure: result.status !== 0 && assertionFailure, status: result.status };
 }
 
 if (!run().passed) throw new Error('Unmodified contract suite did not pass');

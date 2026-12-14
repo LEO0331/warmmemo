@@ -26,7 +26,8 @@ test('bounded order state exploration preserves paid/delivered completion and te
     }
   }
   assert.equal(seen.size, 25);
-  assert.ok(edges > 100);
+  assert.equal(edges, 197);
+  console.log('order model states:', seen.size, 'edges:', edges);
 });
 
 test('bounded two-actor optimistic debit model conserves balance under stale snapshots and replay', () => {
@@ -37,6 +38,7 @@ test('bounded two-actor optimistic debit model conserves balance under stale sna
   const key = state => JSON.stringify(state);
   const queue = [initial];
   const seen = new Set([key(initial)]);
+  let edges = 0;
   while (queue.length) {
     const state = queue.shift();
     assert.equal(state.balance + state.ledger.length, 2);
@@ -44,6 +46,7 @@ test('bounded two-actor optimistic debit model conserves balance under stale sna
     assert.equal(new Set(state.ledger).size, state.ledger.length);
     for (let actor = 0; actor < 2; actor++) {
       const add = next => {
+        edges++;
         const encoded = key(next);
         if (!seen.has(encoded)) { seen.add(encoded); queue.push(next); }
       };
@@ -64,6 +67,7 @@ test('bounded two-actor optimistic debit model conserves balance under stale sna
       }
     }
   }
-  assert.ok(seen.size > 100);
-  console.log('wallet model states:', seen.size);
+  assert.equal(seen.size, 84);
+  assert.equal(edges, 464);
+  console.log('wallet model states:', seen.size, 'edges:', edges);
 });
