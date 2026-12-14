@@ -1,11 +1,12 @@
 # WarmMemo Node API (Express)
 
-Minimal HTTPS API to proxy LINE Pay Sandbox from your own backend.
+Experimental LINE Pay Sandbox proxy. Not used by the active hosted Stripe checkout; disabled by default and unavailable when NODE_ENV=production.
 
 ## Prerequisites
-- Node 18+
+- Node 20+
 - Environment variables:
   - `PORT` (default 8080)
+  - `WARMEMO_ENABLE_EXPERIMENTAL_LINEPAY=true` (explicit non-production opt-in)
   - `LINEPAY_CHANNEL_ID`
   - `LINEPAY_CHANNEL_SECRET`
   - `LINEPAY_BASE_URL` (default `https://sandbox-api-pay.line.me`)
@@ -17,7 +18,8 @@ Minimal HTTPS API to proxy LINE Pay Sandbox from your own backend.
 ## Install & Run
 ```bash
 cd server
-npm i
+npm ci
+WARMEMO_ENABLE_EXPERIMENTAL_LINEPAY=true \
 PORT=8080 \
 LINEPAY_CHANNEL_ID=xxx \
 LINEPAY_CHANNEL_SECRET=yyy \
@@ -37,7 +39,7 @@ Example:
 export GOOGLE_APPLICATION_CREDENTIALS=./serviceAccount.json
 ```
 
-If you don't have credentials yet, you can temporarily set `ALLOW_INSECURE_LOCAL=true` for local-only testing, but do not enable it in production.
+If you don't have credentials yet, you can temporarily set `ALLOW_INSECURE_LOCAL=true` for local-only testing, but it has no effect in production mode.
 
 ## Endpoints
 - `POST /api/payments/line/request`
@@ -46,7 +48,7 @@ If you don't have credentials yet, you can temporarily set `ALLOW_INSECURE_LOCAL
   - Returns: `{ provider: "linepay", invoiceId, checkoutUrl }`
 
 ## Frontend configuration
-Launch Flutter with:
+The active Flutter checkout cannot import or invoke this experimental adapter. These historical settings are for isolated compatibility testing only:
 ```bash
 flutter run -d chrome \
   --dart-define=WARMEMO_PAYMENT_BACKEND_URL=http://localhost:8080 \
