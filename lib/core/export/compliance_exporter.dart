@@ -202,11 +202,11 @@ class ComplianceExporter {
 /// existing files and would skip materializing the in-memory bytes.
 class _NamedExportFile extends XFile {
   _NamedExportFile(
-    Uint8List bytes, {
+    super.bytes, {
     required String mimeType,
     required String name,
   }) : _exportName = name,
-       super.fromData(bytes, mimeType: mimeType, name: name);
+       super.fromData(mimeType: mimeType, name: name);
 
   final String _exportName;
 
