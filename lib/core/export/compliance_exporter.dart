@@ -52,7 +52,13 @@ class ComplianceExporter {
   }
 
   static Future<void> _shareFiles(List<XFile> files, String text) async {
-    await Share.shareXFiles(files, text: text);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: files,
+        text: text,
+        fileNameOverrides: files.map((file) => file.name).toList(),
+      ),
+    );
   }
 
   static Future<Uint8List> _buildPdf(List<NotificationEvent> events, DraftMetrics metrics) async {

@@ -1409,13 +1409,19 @@ class _MemorialPageTabState extends State<MemorialPageTab> {
       _showMessage('目前無法匯出圖片。');
       return;
     }
-    await Share.shareXFiles([
-      XFile.fromData(
-        bytes,
-        mimeType: 'image/png',
-        name: 'warmmemo_memorial.png',
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          XFile.fromData(
+            bytes,
+            mimeType: 'image/png',
+            name: 'warmmemo_memorial.png',
+          ),
+        ],
+        text: 'WarmMemo 紀念頁',
+        fileNameOverrides: const ['warmmemo_memorial.png'],
       ),
-    ], text: 'WarmMemo 紀念頁');
+    );
     _showMessage('預覽圖片已匯出。');
   }
 
