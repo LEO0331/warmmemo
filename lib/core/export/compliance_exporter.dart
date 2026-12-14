@@ -25,10 +25,10 @@ class ComplianceExporter {
 
     await (share ?? _shareFiles)(
       [
-        XFile.fromData(csv, mimeType: 'text/csv', name: 'history.csv'),
-        XFile.fromData(pdf, mimeType: 'application/pdf', name: 'history.pdf'),
-        XFile.fromData(bundleCsv, mimeType: 'text/csv', name: 'compliance-drafts.csv'),
-        XFile.fromData(bundlePdf, mimeType: 'application/pdf', name: 'compliance-drafts.pdf'),
+        _NamedExportFile(csv, mimeType: 'text/csv', name: 'history.csv'),
+        _NamedExportFile(pdf, mimeType: 'application/pdf', name: 'history.pdf'),
+        _NamedExportFile(bundleCsv, mimeType: 'text/csv', name: 'compliance-drafts.csv'),
+        _NamedExportFile(bundlePdf, mimeType: 'application/pdf', name: 'compliance-drafts.pdf'),
       ],
       'WarmMemo 歷史與合規紀錄',
     );
@@ -44,8 +44,8 @@ class ComplianceExporter {
 
     await (share ?? _shareFiles)(
       [
-        XFile.fromData(csv, mimeType: 'text/csv', name: 'warmmemo_history.csv'),
-        XFile.fromData(pdf, mimeType: 'application/pdf', name: 'warmmemo_history.pdf'),
+        _NamedExportFile(csv, mimeType: 'text/csv', name: 'warmmemo_history.csv'),
+        _NamedExportFile(pdf, mimeType: 'application/pdf', name: 'warmmemo_history.pdf'),
       ],
       'WarmMemo 歷史紀錄',
     );
@@ -194,4 +194,22 @@ class ComplianceExporter {
       return (pw.Font.helvetica(), pw.Font.helveticaBold());
     }
   }
+}
+
+/// cross_file's native fromData constructor ignores its name argument.
+/// Keep the intended filename available to share_plus on both native and web.
+/// Do not set a synthetic path: the native plugin treats nonempty paths as
+/// existing files and would skip materializing the in-memory bytes.
+class _NamedExportFile extends XFile {
+  _NamedExportFile(
+    Uint8List bytes, {
+    required String mimeType,
+    required String name,
+  }) : _exportName = name,
+       super.fromData(bytes, mimeType: mimeType, name: name);
+
+  final String _exportName;
+
+  @override
+  String get name => _exportName;
 }
