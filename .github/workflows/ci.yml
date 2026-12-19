@@ -15,6 +15,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  resolve_auth_interface:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          flutter-version: '3.47.2'
+      - name: Resolve compatible Firebase Auth interface and inspect lockfile
+        run: |
+          flutter pub upgrade firebase_auth_platform_interface
+          git diff -- pubspec.lock
+          grep -n 'persistWebEmulatorOrigin' "$HOME"/.pub-cache/hosted/pub.dev/firebase_auth_platform_interface-9.3.0/lib/src/platform_interface/platform_interface_firebase_auth.dart
   analyze_and_test:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
