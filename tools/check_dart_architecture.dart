@@ -196,9 +196,9 @@ List<String> unusedPublicCandidates(Map<String, String> sources) {
     for (final declaration in entry.value.declarations) {
       final String name;
       if (declaration is ClassDeclaration) {
-        name = declaration.name.lexeme;
+        name = declaration.namePart.typeName.lexeme;
       } else if (declaration is EnumDeclaration) {
-        name = declaration.name.lexeme;
+        name = declaration.namePart.typeName.lexeme;
       } else if (declaration is FunctionDeclaration) {
         name = declaration.name.lexeme;
       } else {

@@ -1,5 +1,12 @@
 # Session Progress Log
 
+## PR #87 analyzer API compatibility (2027-01-02)
+
+- CI run 53257033189 passed locked dependency installation, the web build, isolated Firestore rules emulator and dependency security; the analysis lane found two undefined getters in the architecture inventory after the analyzer 14.8.0 upgrade from PR #86.
+- Migrated class and enum declaration name extraction to the versioned analyzer `namePart.typeName.lexeme` API; function declarations retain their existing API. Added a regression for generic classes, referenced and unreferenced enums, public functions, and private/main exclusion. The existing boundary rules and import codemod remain unchanged.
+- With standalone Dart 3.13.2 (Flutter 3.47.2's SDK version) and all 18 analyzer-closure package archives verified against the repository lockfile, targeted Dart analysis reported no issues, a focused declaration and conditional-export probe passed, and the architecture checker inspected all 78 production Dart libraries with zero violations. Both changed Dart files pass formatting for language version 3.11.
+- Full Flutter analysis, tests, coverage, mutation and exact-commit required-quality remain pending hosted CI. Local standalone Dart is not a full Flutter SDK; no merge or deployment performed.
+
 ## PR #87 CI lockfile recovery (2027-01-02)
 
 - PR #87 updates emulator tooling `ws` to 8.23.4. Its dependency-security and isolated Firestore emulator lanes passed in run 53256087024. Both Flutter lanes failed at `flutter pub get --enforce-lockfile`, before analysis, tests or web compilation.

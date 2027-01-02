@@ -77,4 +77,27 @@ const text = '../old.dart';
     expect(candidates, contains('lib/a.dart: Alone'));
     expect(candidates, isNot(contains('lib/a.dart: Used')));
   });
+  test(
+    'inventory uses class and enum type names and excludes private names',
+    () {
+      final candidates = unusedPublicCandidates({
+        'lib/a.dart': '''
+class Generic<T> {}
+class _Private {}
+enum Status { ready }
+enum UnusedStatus { idle }
+enum _Hidden { ready }
+void helper() {}
+void main() {}
+void _internal() {}
+''',
+        'lib/b.dart': "import 'a.dart'; final status = Status.ready;",
+      });
+      expect(candidates, [
+        'lib/a.dart: Generic',
+        'lib/a.dart: UnusedStatus',
+        'lib/a.dart: helper',
+      ]);
+    },
+  );
 }
