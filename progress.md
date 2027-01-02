@@ -1,5 +1,12 @@
 # Session Progress Log
 
+## PR #87 CI lockfile recovery (2027-01-02)
+
+- PR #87 updates emulator tooling `ws` to 8.23.4. Its dependency-security and isolated Firestore emulator lanes passed in run 53256087024. Both Flutter lanes failed at `flutter pub get --enforce-lockfile`, before analysis, tests or web compilation.
+- The preceding `share_plus` update (bba987a) changed `test_api` to 0.7.14 and introduced `listen` 1.0.1. Flutter 3.47.2's SDK `flutter_test` pins `test_api` to 0.7.12, as confirmed in its versioned SDK manifest. Restored the exact 0.7.12 lock entry and checksum from a9faf89, and removed the now-unused `listen` entry.
+- Static lockfile comparison confirms only these two entries changed; the `share_plus` and `ws` updates are retained. No application, workflow, SDK pin, coverage threshold or deployment change.
+- Local Flutter/Dart SDK is unavailable in this MCP workspace. Full exact-revision validation is pending GitHub Actions; wait for `required-quality` before merge. No deployment performed.
+
 ## Backend dependency follow-up (2026-12-05)
 
 - Reviewed merged Dependabot PRs #34–#38 and both npm lockfiles. Functions retained cross-spawn 7.0.6; aligned to server's 7.1.2 (GHSA-w3gc-668g-rf8f, GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Also aligned @fastify/busboy 3.2.2 to 3.2.3 for the multipart parser hang fix already applied in #21.
