@@ -1,5 +1,20 @@
 # Session Progress Log
 
+## PR #87 analyzer API compatibility (2027-01-02)
+
+- CI run 53257033189 passed locked dependency installation, the web build, isolated Firestore rules emulator and dependency security; the analysis lane found two undefined getters in the architecture inventory after the analyzer 14.8.0 upgrade from PR #86.
+- Migrated class and enum declaration name extraction to the versioned analyzer `namePart.typeName.lexeme` API; function declarations retain their existing API. Added a regression for generic classes, referenced and unreferenced enums, public functions, and private/main exclusion. The existing boundary rules and import codemod remain unchanged.
+- With standalone Dart 3.13.2 (Flutter 3.47.2's SDK version) and all 18 analyzer-closure package archives verified against the repository lockfile, targeted Dart analysis reported no issues, a focused declaration and conditional-export probe passed, and the architecture checker inspected all 78 production Dart libraries with zero violations. Both changed Dart files pass formatting for language version 3.11.
+- Full Flutter analysis, tests, coverage, mutation and exact-commit required-quality remain pending hosted CI. Local standalone Dart is not a full Flutter SDK; no merge or deployment performed.
+
+## PR #87 CI lockfile recovery (2027-01-02)
+
+- PR #87 updates emulator tooling `ws` to 8.23.4. Its dependency-security and isolated Firestore emulator lanes passed in run 53256087024. Both Flutter lanes failed at `flutter pub get --enforce-lockfile`, before analysis, tests or web compilation.
+- The preceding `share_plus` update (bba987a) changed `test_api` to 0.7.14 and introduced `listen` 1.0.1. Flutter 3.47.2's SDK `flutter_test` pins `test_api` to 0.7.12, as confirmed in its versioned SDK manifest. Restored the exact 0.7.12 lock entry and checksum from a9faf89, and removed the now-unused `listen` entry.
+- Merged current main (`bebbba2`), preserving its analyzer and other dependency changes; the main CI run 53256391879 confirmed the same two lockfile drift entries. Resolved the lockfile against the latest main without discarding either branch's changes.
+- Static lockfile comparison confirms only these two entries changed; the `share_plus` and `ws` updates are retained. No application, workflow, SDK pin, coverage threshold or deployment change.
+- Local Flutter/Dart SDK is unavailable in this MCP workspace. Full exact-revision validation is pending GitHub Actions; wait for `required-quality` before merge. No deployment performed.
+
 ## Backend dependency follow-up (2026-12-05)
 
 - Reviewed merged Dependabot PRs #34–#38 and both npm lockfiles. Functions retained cross-spawn 7.0.6; aligned to server's 7.1.2 (GHSA-w3gc-668g-rf8f, GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Also aligned @fastify/busboy 3.2.2 to 3.2.3 for the multipart parser hang fix already applied in #21.
